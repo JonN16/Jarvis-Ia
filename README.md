@@ -13,6 +13,9 @@ Um assistente de voz profissional baseado em Python com IA local usando Ollama.
 - ✅ Interface moderna com CustomTkinter
 - ✅ Controle de Windows
 - ✅ Automação de aplicativos
+- ✅ Integração com Spotify (play, pause, busca e volume)
+- ✅ Envio de mensagens pelo WhatsApp Desktop
+- ✅ Memória e notas no Obsidian
 
 ## 📁 Estrutura do Projeto
 
@@ -21,7 +24,7 @@ jarvis_projeto/
 ├── main.py                 # Entrada principal
 ├── config.py              # Configurações
 ├── requirements.txt       # Dependências
-├── memory.json           # Memória do assistente
+├── app_scanner.py        # Scanner de aplicativos instalados
 │
 ├── core/
 │   ├── brain.py          # Processamento de IA (comandos rápidos)
@@ -33,7 +36,10 @@ jarvis_projeto/
 ├── services/
 │   ├── ollama_service.py # Integração com Ollama
 │   ├── app_finder.py     # Localização de aplicativos
-│   ├── spotify_service.py # Integração com Spotify (future)
+│   ├── spotify_service.py # Integração com Spotify
+│   ├── whatsapp_service.py # Automação do WhatsApp Desktop
+│   ├── obsidian_service.py # Memória e notas no Obsidian
+│   ├── windows_service.py # Controle de janelas e processos
 │   └── system_service.py # Controle do sistema
 │
 └── ui/
@@ -100,6 +106,9 @@ LANGUAGE = "pt-BR"          # Idioma
 - **psutil** - Informações do sistema
 - **keyboard** - Controle de teclado
 - **pyautogui** - Controle de mouse
+- **spotipy** - Integração com a API do Spotify
+- **python-dotenv** - Variáveis de ambiente (.env)
+- **pyperclip** - Área de transferência (usado pelo WhatsApp)
 
 ## 🔄 Fluxo de Funcionamento
 
@@ -116,7 +125,7 @@ LANGUAGE = "pt-BR"          # Idioma
 
 ### Melhorias Rápidas
 - [ ] Adicionar mais comandos rápidos
-- [ ] Integrar Spotify Web API
+- [x] Integrar Spotify Web API
 - [ ] Controle de volume avançado
 - [ ] Automação de tarefas
 
