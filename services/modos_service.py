@@ -21,7 +21,7 @@ _MODELO = """\
 # [nome do modo, outro jeito de dizer]
 # abrir    = programas, separados por vírgula
 # sites    = endereços, separados por vírgula
-# playlist = nome de uma playlist sua no Spotify, ou "curtidas"
+# playlist = nome de uma playlist sua no Spotify, o link dela, ou "curtidas"
 # timer    = tempo até o aviso, como "50 minutos" ou "1 hora"
 #
 # Apague ou deixe vazia a linha que não quiser. Para criar um modo, copie um bloco.
@@ -94,13 +94,21 @@ def _onde(erro: configparser.Error) -> str:
     return f" na linha {linha}" if linha else ""
 
 
-def carregar() -> list[Modo]:
+def _ler_arquivo() -> str:
     _criar_se_faltar()
     conteudo = ARQUIVO.read_bytes()
     try:
-        texto = conteudo.decode("utf-8-sig")
+        return conteudo.decode("utf-8-sig")
     except UnicodeDecodeError:
-        texto = conteudo.decode("cp1252", errors="replace")
+        return conteudo.decode("cp1252", errors="replace")
+
+
+def _nomes(titulo: str) -> list[str]:
+    return [nome.lower() for nome in _separar(titulo)]
+
+
+def carregar() -> list[Modo]:
+    texto = _ler_arquivo()
 
     # default_section: sem isto, um modo chamado "DEFAULT" sumiria
     leitor = configparser.ConfigParser(interpolation=None, default_section="")
@@ -112,7 +120,7 @@ def carregar() -> list[Modo]:
 
     modos = []
     for titulo in leitor.sections():
-        nomes = [nome.lower() for nome in _separar(titulo)]
+        nomes = _nomes(titulo)
         if not nomes:
             continue
         bloco = leitor[titulo]
@@ -121,6 +129,27 @@ def carregar() -> list[Modo]:
         modos.append(Modo(nomes, _separar(bloco.get("abrir", "")), _separar(bloco.get("sites", "")),
                           bloco.get("playlist", "").strip(), timer, "" if timer else escrito))
     return modos
+
+
+def guardar_playlist(modo: Modo, playlist: str):
+    """Troca só a linha da playlist do modo; o resto do arquivo fica como a pessoa deixou"""
+    linhas = _ler_arquivo().splitlines()
+    inicio = next(i for i, linha in enumerate(linhas)
+                  if (m := re.match(r"\[(.+)\]", linha)) and _nomes(m[1]) == modo.nomes)
+    nova = f"playlist = {playlist}"
+    for i in range(inicio + 1, len(linhas)):
+        if linhas[i].startswith("["):
+            break
+        if re.match(r"playlist\s*[=:]", linhas[i], re.IGNORECASE):
+            linhas[i] = nova
+            break
+    else:
+        i = len(linhas)
+    if nova not in linhas[inicio:i + 1]:
+        linhas.insert(inicio + 1, nova)
+    provisorio = ARQUIVO.with_suffix(".tmp")
+    provisorio.write_text("\n".join(linhas) + "\n", encoding="utf-8-sig")
+    os.replace(provisorio, ARQUIVO)
 
 
 def abrir_arquivo() -> bool:

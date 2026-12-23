@@ -250,7 +250,8 @@ def _escolher_playlist(playlists: list, nome: str, semelhanca_minima: float = 0)
     return max(achadas, default=None, key=lambda p: _semelhanca(p["name"], nome))
 
 
-def _tocar_playlist(sp, nome: str) -> str:
+def _achar_playlist(sp, nome: str, so_minhas=False) -> tuple[str, str]:
+    """Endereço da playlist e o nome dela, com o dono se não for da pessoa"""
     # As da pessoa vêm primeiro, mesmo que o nome tenha outras palavras. "DJ" é
     # exceção: só uma playlist com esse nome exato vale mais que o DJ do Spotify
     e_o_dj = _sem_enfeite(nome) == "dj"
@@ -258,6 +259,9 @@ def _tocar_playlist(sp, nome: str) -> str:
     dono = ""
     if not playlist and e_o_dj:
         raise ErroSpotify(_SEM_DJ)
+    if not playlist and so_minhas:
+        raise ErroSpotify(f"Não encontrei a playlist {nome} entre as suas no Spotify. "
+                          "Os mixes que o próprio Spotify cria não aparecem para mim.")
     if not playlist:
         achadas = sp.search(q=nome, type="playlist", limit=10)["playlists"]["items"]
         playlist = _escolher_playlist([p for p in achadas if p], nome, 0.8)
@@ -267,8 +271,40 @@ def _tocar_playlist(sp, nome: str) -> str:
         # Deixa claro que não é uma playlist da pessoa
         autor = (playlist.get("owner") or {}).get("display_name")
         dono = f", de {autor}" if autor else ""
-    _iniciar(sp, context_uri=playlist["uri"])
-    return f"Tocando a playlist {playlist['name']}{dono}"
+    return playlist["uri"], f"{playlist['name']}{dono}"
+
+
+# "https://open.spotify.com/playlist/ID?si=..." ou "spotify:playlist:ID"
+_RE_LINK_PLAYLIST = re.compile(r"(?:open\.spotify\.com/(?:intl-\w+/)?playlist/|spotify:playlist:)(\w+)")
+
+
+def _tocar_playlist(sp, nome: str, so_minhas=False) -> str:
+    # Os mixes que o Spotify cria não aparecem na busca nem na biblioteca, mas
+    # tocam pelo endereço
+    link = _RE_LINK_PLAYLIST.search(nome)
+    if not link:
+        endereco, achada = _achar_playlist(sp, nome, so_minhas)
+        _iniciar(sp, context_uri=endereco)
+        return f"Tocando a playlist {achada}"
+    try:
+        _iniciar(sp, context_uri=f"spotify:playlist:{link[1]}")
+    except spotipy.SpotifyException as e:
+        if e.http_status not in (400, 403, 404):
+            raise
+        print(f"[Spotify] Playlist recusada: {e}")
+        raise ErroSpotify("O Spotify não me deixou tocar a playlist que você escolheu.") from e
+    return "Tocando a playlist que você escolheu"
+
+
+def _link_da_playlist_atual(sp) -> str:
+    estado = _tocando_agora(sp)
+    if not estado:
+        raise ErroSpotify("O Spotify não está tocando nada.")
+    link = _RE_LINK_PLAYLIST.search((estado.get("context") or {}).get("uri") or "")
+    if not link:
+        raise ErroSpotify("O Spotify não me disse qual playlist está tocando. "
+                          "Coloque a playlist para tocar pelo aplicativo e peça de novo.")
+    return f"https://open.spotify.com/playlist/{link[1]}"
 
 
 def _pausar(sp) -> str:
@@ -332,12 +368,19 @@ _ACOES = {
     "queue": _por_na_fila,
     "liked": lambda sp, _: _tocar_curtidas(sp),
     "playlist": _tocar_playlist,
+    # Só entre as da pessoa, para não tocar a de um desconhecido com o mesmo nome
+    "my_playlist": lambda sp, nome: _tocar_playlist(sp, nome, so_minhas=True),
+    # Sem tocar: a mensagem é o nome da playlist achada, ou o link da que está tocando
+    "find_my_playlist": lambda sp, nome: f"a playlist {_achar_playlist(sp, nome, so_minhas=True)[1]}",
+    "current_playlist": lambda sp, _: _link_da_playlist_atual(sp),
     "current": lambda sp, _: _dizer_atual(sp),
 }
 _FALTA_DIZER = {
     "volume": "Diga o volume do Spotify, de zero a cem.",
     "queue": "Diga o nome da música para pôr na fila.",
     "playlist": "Diga o nome da playlist.",
+    "my_playlist": "Diga o nome da playlist.",
+    "find_my_playlist": "Diga o nome da playlist.",
 }
 
 
@@ -346,7 +389,8 @@ def controlar_spotify(acao, parametro=None):
     Função principal para controle do Spotify.
 
     Args:
-        acao: play | resume | pause | next | previous | volume | queue | liked | playlist | current
+        acao: play | resume | pause | next | previous | volume | queue | liked | playlist |
+              my_playlist | find_my_playlist | current_playlist | current
         parametro: nome da música ou da playlist, valor de volume
 
     Returns:

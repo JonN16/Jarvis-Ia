@@ -90,7 +90,7 @@ def _ligar(modo: Modo, duracao=None) -> dict:
     # Por último, porque abrir o Spotify pode demorar
     if modo.playlist:
         curtidas = _simplificar(modo.playlist) == "curtidas"
-        resultado = controlar_spotify(*(["liked"] if curtidas else ["playlist", modo.playlist]))
+        resultado = controlar_spotify(*(["liked"] if curtidas else ["my_playlist", modo.playlist]))
         (feito if resultado["sucesso"] else problemas).append(resultado["mensagem"].rstrip(".") + ".")
 
     if feito:
@@ -118,13 +118,148 @@ def _sair(modo: Modo | None) -> dict:
     return dizer(" ".join(partes))
 
 
-def usar_modo(comando, texto):
-    """Liga, encerra, lista ou edita os modos"""
-    fala = " ".join(re.sub(r"[.,!?]+(?=\s|$)", " ", texto).split())
-    if not re.search(r"\bmodos?\b", fala):
+# ------------------------------------------------------------------
+# Trocar a música de um modo
+# ------------------------------------------------------------------
+_COISA = r"(?P<coisa>playlists?|m[úu]sicas?|mix|curtidas|trilha|som)"
+_ANTES = r"(?:(?:tipo|aí|a|as|o|os|uma|umas|minhas?|meus?|outras?) )*"
+# O ".*" do começo leva ao último pedido da fala: antes dele costuma vir a reclamação
+_RE_POR_MUSICA = re.compile(
+    r"(?:.*\b)?(?:colocar?|coloque|botar?|bote|pôr|põe|ponha|usar?|use|deixar?|deixe|tocar?|toque|guardar?|guarde"
+    rf"|salvar?|salve|quero|queria) {_ANTES}(?P<essa>(?:essa|esta|esse|este) )?{_COISA}\b ?(?P<nome>.*)")
+_RE_TROCAR_MUSICA = re.compile(
+    r"(?:.*\b)?(?:trocar?|troque|mudar?|mude|substituir?|substitua|alterar?|altere) "
+    rf"{_ANTES}{_COISA}\b(?P<antiga>.*?)(?: (?:para|pra|por|pel[ao]s?) (?P<nome>.+))?")
+# "em vez dessas daí"
+_RE_EM_VEZ = re.compile(r" (?:em vez|(?:ao )?invés|no lugar) d.*")
+_RE_NO_MODO = re.compile(r" (?:(?:no|do|para o|pra o|pro|para|pra|em) )?(?:(?:nesse|neste|desse|deste|esse|este) )?modo\b"
+                         r"(?: (?:de|do|da)\b)?")
+_RE_NESSE_MODO = re.compile(r" (?:nesse|neste|desse|deste|esse|este) modo")
+_RE_ENFEITE_NOME = re.compile(
+    r"^(?:(?:playlists?|m[úu]sicas?|a|o|as|os|do|da|de|das|dos|minhas?|chamada|com o nome) )+"
+    r"|(?: (?:no|do) spotify|(?: por favor| agora| aí| pra mim| para mim| jarvis))+$")
+_RE_TOCANDO = re.compile(r"que (?:está|tá|estou|tô|eu estou|eu tô) (?:tocando|ouvindo|escutando)(?: agora)?")
+
+
+def _tirar_modo(fala: str, modos: list[Modo]) -> tuple[Modo | None, bool, str]:
+    """O modo citado na fala, se ela fala do modo ligado sem dizer o nome, e a fala sem isso"""
+    for achado in _RE_NO_MODO.finditer(fala):
+        depois = fala[achado.end():].split()
+        for quantas in range(min(3, len(depois)), 0, -1):
+            modo = _achar(modos, " ".join(depois[:quantas]))
+            if modo:
+                return modo, False, " ".join([fala[:achado.start()], *depois[quantas:]])
+        if not depois or _RE_NESSE_MODO.match(achado[0]):
+            return None, True, " ".join([fala[:achado.start()], *depois])
+    return None, False, fala
+
+
+def _trocar_musica(fala: str) -> dict | None:
+    """
+    "Troca a música do modo estudo para mix amor", "coloca a playlist mix amor em
+    vez dessas". Sem citar um modo nem dizer que é uma troca, é só um pedido de música.
+    """
+    if not re.search(rf"\b{_COISA}\b", fala):
         return None
+    modos = modos_service.carregar()
+    sem_troca = _RE_EM_VEZ.sub("", fala)
+    em_vez = sem_troca != fala
+    modo, no_ligado, resto = _tirar_modo(sem_troca, modos)
+    if em_vez and not modo:
+        # "Para estudar em vez dessas" também diz qual é o modo
+        for achado in re.finditer(r" (?:para|pra) (\w+)", resto):
+            modo = next((m for m in modos if _simplificar(achado[1]) in map(_simplificar, m.nomes)), None)
+            if modo:
+                resto = resto[:achado.start()] + resto[achado.end():]
+                break
+        # "Coloca X em vez dessas do modo estudo"
+        modo = modo or _tirar_modo(fala, modos)[0]
+
+    trocar = _RE_TROCAR_MUSICA.fullmatch(resto)
+    pedido = trocar or _RE_POR_MUSICA.fullmatch(resto)
+    if not pedido:
+        return None
+    # "Troca a música" sozinho é pular para outra
+    troca_todas = trocar and pedido["nome"] and pedido["coisa"] in ("playlist", "músicas", "musicas")
+    if not modo:
+        if not (no_ligado or ((em_vez or troca_todas) and _ligado)):
+            return None
+        if not _ligado:
+            return dizer("Nenhum modo está ligado. Diga, por exemplo, troca a música do modo estudo para mix amor.")
+        modo = _achar(modos, _ligado.nome)
+        if not modo:
+            return None  # foi apagado do arquivo
+
+    nome = pedido["nome"] or ""
+    if not trocar:
+        if pedido["coisa"] in ("mix", "curtidas"):
+            nome = f"{pedido['coisa']} {nome}"
+        if pedido["essa"] or _RE_TOCANDO.search(nome):
+            return _guardar_a_que_toca(modo)
+    nome = _RE_ENFEITE_NOME.sub("", _RE_ENFEITE_NOME.sub("", nome.strip())).strip()
+    if not nome:
+        return dizer(f"Qual playlist? Diga, por exemplo, troca a música do modo {modo.nome} para mix amor.")
+    return _guardar_playlist(modo, "curtidas" if re.search(r"\bcurti(?:das?|dos?)\b", nome) else nome)
+
+
+def _esta_ligado(modo: Modo) -> bool:
+    return _ligado is not None and _ligado.nome == modo.nome
+
+
+def _anotar(modo: Modo, playlist: str):
+    modos_service.guardar_playlist(modo, playlist)
+    if _esta_ligado(modo):
+        _ligado.playlist = playlist
+
+
+def _guardar_playlist(modo: Modo, nome: str) -> dict:
+    """Só guarda o que o Spotify achou, para o modo não ficar com um nome que não toca"""
+    if _esta_ligado(modo):
+        resultado = controlar_spotify(*(["liked"] if nome == "curtidas" else ["my_playlist", nome]))
+    elif nome == "curtidas":
+        resultado = {"sucesso": True, "mensagem": "suas músicas curtidas"}
+    else:
+        resultado = controlar_spotify("find_my_playlist", nome)
+    mensagem = resultado["mensagem"].rstrip(".")
+    if not resultado["sucesso"]:
+        return dizer(f"{mensagem}. Não mudei o modo {modo.nome}. Se for um mix, coloque ele "
+                     f"para tocar no aplicativo e diga: usa essa playlist no modo {modo.nome}.")
+    _anotar(modo, nome)
+    if _esta_ligado(modo):
+        return dizer(f"{mensagem}. Guardei para as próximas vezes no modo {modo.nome}.")
+    return dizer(f"Pronto, o modo {modo.nome} agora toca {mensagem}.")
+
+
+def _guardar_a_que_toca(modo: Modo) -> dict:
+    resultado = controlar_spotify("current_playlist")
+    if not resultado["sucesso"]:
+        return dizer(resultado["mensagem"])
+    _anotar(modo, resultado["mensagem"])
+    return dizer(f"Pronto, guardei a playlist que está tocando para o modo {modo.nome}.")
+
+
+def _limpar(texto: str) -> str:
+    return " ".join(re.sub(r"[.,!?]+(?=\s|$)", " ", texto.lower()).split())
+
+
+def trocar_musica(pedido: str) -> dict | None:
+    """Troca a playlist de um modo, ou devolve None se a frase não pede isso"""
     try:
-        return _atender(fala)
+        return _trocar_musica(_limpar(pedido))
+    except ErroModos as e:
+        return dizer(str(e))
+
+
+def usar_modo(comando, texto):
+    """Liga, encerra, lista ou edita os modos, e troca a música deles"""
+    fala = _limpar(texto)
+    try:
+        # A troca pode não citar o modo ("em vez dessas"); o resto sempre cita
+        if re.search(r"\bmodo\b", fala) or _RE_EM_VEZ.search(fala) or _ligado:
+            trocada = trocar_musica(fala)
+            if trocada:
+                return trocada
+        return _atender(fala) if re.search(r"\bmodos?\b", fala) else None
     except ErroModos as e:
         return dizer(str(e))
 

@@ -54,7 +54,7 @@ def test_playlist_e_sites_do_arquivo(modos):
     _escrever("[foco]\nabrir = obsidian\nsites = youtube.com, https://usp.br\nplaylist = Mix Amor\ntimer = 25\n")
     modos.webbrowser.open.return_value = True
     modos.falar("modo foco")
-    modos.controlar_spotify.assert_called_once_with("playlist", "Mix Amor")
+    modos.controlar_spotify.assert_called_once_with("my_playlist", "Mix Amor")
     assert modos.webbrowser.open.mock_calls == [call("https://youtube.com"), call("https://usp.br")]
     assert modos.criar.call_args.args[0].duracao == timedelta(minutes=25)
 
@@ -154,3 +154,95 @@ def test_timer_do_modo_e_trocado_sem_mexer_nos_outros(tmp_path, monkeypatch):
     assert lembretes_service.cancelar_do_modo() is True
     assert lembretes_service.cancelar_do_modo() is False
     assert "arroz" in lembretes_service.listar() and "modo" not in lembretes_service.listar()
+
+
+# ------------------------------------------------------------------
+# Trocar a música de um modo
+# ------------------------------------------------------------------
+def _playlist(nome="estudo"):
+    return next(m.playlist for m in modos_service.carregar() if m.nome == nome)
+
+
+@pytest.mark.parametrize("frase", [
+    "troca a música do modo estudo para mix amor", "muda a playlist do modo estudo pra Mix Amor, por favor",
+    "coloca a playlist mix amor no modo estudo", "usa o mix amor no modo de estudo",
+    "coloca a música do mix amor para estudar em vez dessas daí",
+])
+def test_troca_a_musica_com_o_modo_desligado(modos, frase):
+    modos.controlar_spotify.return_value = {"sucesso": True, "mensagem": "a playlist Mix Amor"}
+    assert modos.falar(frase) == "Pronto, o modo estudo agora toca a playlist Mix Amor."
+    modos.controlar_spotify.assert_called_once_with("find_my_playlist", "mix amor")
+    modos.buscar_musica.assert_not_called()
+    assert (_playlist(), _playlist("programação")) == ("mix amor", "curtidas")
+
+
+@pytest.mark.parametrize("frase", [
+    # Como a pessoa falou no primeiro teste real
+    "Não não é você colocou tipo músicas que não são boas para ouvir enquanto estuda poderia ser pode tipo "
+    "colocar a música do mix amor para estudar em vez dessas daí",
+    "coloca a playlist mix amor em vez dessas", "troca a playlist para mix amor", "troca as músicas por mix amor",
+    "coloca a playlist mix amor nesse modo", "troca a música desse modo para mix amor",
+])
+def test_troca_com_o_modo_ligado_toca_na_hora(modos, frase):
+    modos.falar("modo estudo")
+    modos.controlar_spotify.reset_mock()
+    modos.controlar_spotify.return_value = {"sucesso": True, "mensagem": "Tocando a playlist Mix Amor"}
+    assert modos.falar(frase) == (
+        "Tocando a playlist Mix Amor. Guardei para as próximas vezes no modo estudo.")
+    modos.controlar_spotify.assert_called_once_with("my_playlist", "mix amor")
+    assert _playlist() == "mix amor"
+    modos.falar("modo estudo")
+    modos.controlar_spotify.assert_called_with("my_playlist", "mix amor")
+
+
+def test_nao_guarda_o_que_nao_achou(modos):
+    modos.controlar_spotify.return_value = {"sucesso": False, "mensagem": "Não encontrei a playlist mix amor."}
+    resposta = modos.falar("troca a música do modo estudo para mix amor")
+    assert resposta.startswith("Não encontrei a playlist mix amor. Não mudei o modo estudo.")
+    assert "usa essa playlist no modo estudo" in resposta
+    assert _playlist() == "curtidas"
+
+
+@pytest.mark.parametrize("frase", [
+    "usa essa playlist no modo estudo", "guarda a playlist que está tocando no modo estudo",
+    "coloca esse mix no modo estudo"])
+def test_guarda_a_que_esta_tocando(modos, frase):
+    link = "https://open.spotify.com/playlist/37i9dQZF1EQabc"
+    modos.controlar_spotify.return_value = {"sucesso": True, "mensagem": link}
+    assert modos.falar(frase).startswith("Pronto, guardei")
+    modos.controlar_spotify.assert_called_once_with("current_playlist")
+    assert _playlist() == link
+
+
+def test_curtidas_e_falta_o_nome(modos):
+    assert modos.falar("coloca minhas curtidas no modo jogo") == "Pronto, o modo jogo agora toca suas músicas curtidas."
+    assert _playlist("jogo") == "curtidas"
+    assert modos.falar("troca a música do modo jogo").startswith("Qual playlist?")
+    assert modos.falar("coloca a playlist x nesse modo").startswith("Nenhum modo está ligado.")
+
+
+@pytest.mark.parametrize("ligado", [False, True])
+def test_pedido_comum_de_musica_nao_muda_o_modo(modos, ligado):
+    if ligado:
+        modos.falar("modo estudo")
+    for frase in ("tocar playlist treino", "coloca a playlist mix amor", "tocar música para estudar",
+                  "toca Legião Urbana", "coloca a música Evidências"):
+        modos.falar(frase)
+    assert _playlist() == "curtidas"
+
+
+def test_guardar_mantem_o_resto_do_arquivo(modos):
+    _escrever("# meu\n[foco, x]\nabrir = a\nPlaylist : velha\ntimer = 5\n\n[b]\nabrir = c\n[d]\nplaylist = e")
+    for modo in modos_service.carregar():
+        modos_service.guardar_playlist(modo, "nova")
+    assert modos_service.ARQUIVO.read_text(encoding="utf-8-sig") == (
+        "# meu\n[foco, x]\nabrir = a\nplaylist = nova\ntimer = 5\n\n[b]\nplaylist = nova\nabrir = c\n[d]\nplaylist = nova\n")
+
+
+def test_ia_reescreve_a_troca(ciclo, servicos):
+    servicos.controlar_spotify.return_value = {"sucesso": True, "mensagem": "a playlist Mix Amor"}
+    ciclo.pensar.return_value = {"acao": "musica_do_modo", "resposta": "",
+                                 "parametro": "troca a playlist do modo estudo para mix amor"}
+    ciclo.falar_comando("essas aí não dão pra estudar não, prefiro mix amor")
+    assert "agora toca a playlist Mix Amor" in ciclo.executar.call_args.args[0]["resposta"]
+    assert _playlist() == "mix amor"

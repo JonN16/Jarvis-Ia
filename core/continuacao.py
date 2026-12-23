@@ -103,6 +103,7 @@ _RE_PEDIDO = re.compile(
     r"|(?:manda|mande|mandar|envia|envie|enviar) (?:(?:uma|um|a) )?(?:mensagem|zap|whatsapp)\b"
     r"|(?:cancela|cancele|cancelar) (?:o|os|todos|meu) (?:lembrete|alarme|timer|os)"
     r"|(?:tira|tire|tirar) (?:um |o )?print|(?:coloca|coloque|colocar) (?:uma |a )?(?:música|playlist)"
+    r"|(?:troca|troque|trocar|muda|mude|mudar) (?:a |as )?(?:músicas?|playlist)\b|(?:usa|use|usar) (?:essa|a) playlist\b"
     r"|volume\b|brilho\b|timer\b|playlist \w|próxima música|música anterior|obsidian\b|spotify\b"
     r"|previsão do tempo|notícias\b|resumo do dia|vai chover\b|que horas são$|que dia é hoje$"
     r"|esquece tudo|(?:limpar|nova|recomeçar|zerar) (?:histórico|conversa)\b"

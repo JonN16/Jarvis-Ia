@@ -79,6 +79,8 @@ Já vêm quatro: estudo, programação, jogo e descanso. Diga "editar os modos" 
 
 "Modo estudo por 30 minutos" troca o tempo só daquela vez. "Sair do modo estudo" cancela o timer e pausa a música, mas deixa os programas abertos, para você não perder nada que não salvou. "Quais são meus modos" diz os nomes.
 
+Para trocar a música, diga "troca a música do modo estudo para mix amor" ou, com o modo ligado, "coloca a playlist mix amor em vez dessas". A escolha fica guardada. O Jarvis só procura entre as suas playlists. Os mixes que o próprio Spotify cria não aparecem para ele: coloque o mix para tocar no aplicativo e diga "usa essa playlist no modo estudo".
+
 ## Personalizar
 
 A voz, a sensibilidade do "hey jarvis" e o modelo do Gemini ficam em [config.py](config.py), com uma explicação ao lado de cada um.
