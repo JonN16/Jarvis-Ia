@@ -56,3 +56,6 @@ lembretes.tmp
 modos.ini
 modos.tmp
 conversas_whatsapp.json
+
+# Dados de treinar_ei_jarvis.py
+treino/

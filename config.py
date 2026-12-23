@@ -13,9 +13,11 @@ ENVIAR_DADOS_PESSOAIS = False
 VOZ = "faber"
 # Velocidade da voz do Windows, em palavras por minuto
 VOICE_RATE = 190
-# Frase de ativação. Precisa ser um modelo pronto do openWakeWord (em inglês)
+# Modelo pronto do openWakeWord, em inglês. "Ei, jarvis" com sotaque brasileiro é
+# reconhecido junto com ele (core/sotaque.py)
 WAKE_WORD = "hey jarvis"
-# De 0 a 1. Diminua se ele não ouvir você; aumente se ativar sozinho
+# De 0 a 1. Diminua se ele não ouvir você; aumente se ativar sozinho. O log mostra a
+# nota de cada ativação e de cada "Quase"
 WAKE_WORD_SENSIBILIDADE = 0.5
 # Depois de responder, ouve por estes segundos sem precisar da frase de ativação.
 # Com 0, só ouve depois de "hey jarvis" ou F9

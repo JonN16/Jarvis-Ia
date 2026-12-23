@@ -1,6 +1,6 @@
 # Jarvis
 
-Assistente de voz para Windows que entende português. Diga "hey jarvis" e peça para tocar música, mandar mensagem no WhatsApp, marcar um lembrete, controlar o PC ou só conversar.
+Assistente de voz para Windows que entende português. Diga "ei, jarvis" e peça para tocar música, mandar mensagem no WhatsApp, marcar um lembrete, controlar o PC ou só conversar.
 
 [English version](README.md)
 
@@ -25,7 +25,7 @@ Na primeira vez, siga o [guia de instalação](docs/INSTALAR.md). Depois disso, 
 
 ## Como usar
 
-1. Diga "**hey jarvis**", com pronúncia em inglês, ou aperte **F9** ou o botão **Iniciar**.
+1. Diga "**ei, jarvis**" ou aperte **F9** ou o botão **Iniciar**.
 2. Espere ele responder "Diga seu comando".
 3. Fale o comando:
    - "abre spotify" - Abre o Spotify
@@ -41,14 +41,14 @@ Na primeira vez, siga o [guia de instalação](docs/INSTALAR.md). Depois disso, 
    - "bom dia" - Hora, tempo, lembretes de hoje e notícias
    - "encerrar" - Desliga o assistente
 
-Depois de responder, ele ouve por mais 4 segundos: é só continuar falando, sem repetir "hey jarvis". Se você não disser nada, ele volta a esperar, sem reclamar. "Obrigado" ou "era só isso" também encerram. Como ninguém o chamou, nesse tempo ele:
+Depois de responder, ele ouve por mais 4 segundos: é só continuar falando, sem repetir "ei, jarvis". Se você não disser nada, ele volta a esperar, sem reclamar. "Obrigado" ou "era só isso" também encerram. Como ninguém o chamou, nesse tempo ele:
 
 - ignora o que não parece ser com ele, como uma conversa ao lado ou a letra de uma música
 - pergunta antes de mandar mensagem, fechar programas ou desligar o computador. Para pular a pergunta, diga "jarvis" no começo
 
 O tempo fica em `SEGUNDOS_CONTINUAR`, em `config.py`; com 0, ele só ouve quando chamado.
 
-Para interromper a fala do Jarvis, diga "hey jarvis" ou aperte F9: ele se cala e já ouve o próximo comando, sem perguntar nada. Se só quiser silêncio, diga "para" ou não diga nada. Com o som alto, o F9 é mais garantido.
+Para interromper a fala do Jarvis, diga "ei, jarvis" ou aperte F9: ele se cala e já ouve o próximo comando, sem perguntar nada. Se só quiser silêncio, diga "para" ou não diga nada. Com o som alto, o F9 é mais garantido.
 
 Se o Jarvis estiver falando, o botão **Parar** só o cala. Senão, ele fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Fechar a janela ou apertar ESC nela só a esconde, e o Jarvis continua ouvindo.
 
@@ -58,7 +58,7 @@ Os avisos só tocam com o Jarvis aberto e o computador ligado. Se a hora passar 
 
 ## Privacidade
 
-Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita. O mesmo vale para o que for dito nos segundos em que ele espera você continuar, mesmo que não seja com ele; se não parecer um comando, o texto também vai para o Gemini, que decide se deve ignorar.
+Enquanto espera, o Jarvis mantém o microfone aberto e procura "ei, jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita. O mesmo vale para o que for dito nos segundos em que ele espera você continuar, mesmo que não seja com ele; se não parecer um comando, o texto também vai para o Gemini, que decide se deve ignorar.
 
 Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, junto com as últimas perguntas e respostas da conversa. No uso gratuito, o Google usa esse conteúdo para melhorar os produtos dele, e revisores humanos podem ler. Não diga senhas nem dados pessoais nessas conversas. Quando o Gemini escolhe um comando, ele só fica sabendo se deu certo, e não o que o Jarvis respondeu. Ele também recebe os nomes dos seus modos. Fechar programas, desligar e enviar mensagens sempre esperam o seu "sim".
 
@@ -86,7 +86,7 @@ Para trocar a música, diga "troca a música do modo estudo para mix amor" ou, c
 
 ## Personalizar
 
-A voz, a sensibilidade do "hey jarvis" e o modelo do Gemini ficam em [config.py](config.py), com uma explicação ao lado de cada um.
+A voz, a sensibilidade do "ei, jarvis" e o modelo do Gemini ficam em [config.py](config.py), com uma explicação ao lado de cada um.
 
 ## Para quem quer mexer no código
 
@@ -100,4 +100,4 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Os modelos prontos do openWakeWord, que detectam "hey jarvis", só permitem uso não comercial.
+Os modelos prontos do openWakeWord, usados para detectar "ei, jarvis", só permitem uso não comercial.

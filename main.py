@@ -43,7 +43,7 @@ from services.modos_service import acrescentar_materias
 from services.tempo_service import prever
 from core.ativacao import Ativador, Estado
 from core.instancia import ser_o_unico
-from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS, SEGUNDOS_CONTINUAR
+from config import ENVIAR_DADOS_PESSOAIS, SEGUNDOS_CONTINUAR
 
 
 # ------------------------------------------------------------------
@@ -915,7 +915,7 @@ def main(escondido=False):
     keyboard.add_hotkey(ATALHO, ativador.pedir_comando)
     # Sem isto o Tkinter engole o Ctrl+C do terminal
     signal.signal(signal.SIGINT, lambda *_: _encerrar.set())
-    print(f"[Ready] Diga '{WAKE_WORD}' ou pressione '{ATALHO}' para falar")
+    print(f"[Ready] Diga 'ei, jarvis' ou pressione '{ATALHO}' para falar")
     if SEGUNDOS_CONTINUAR:
         print("[Ready] Depois de uma resposta, é só continuar falando")
     print("[Ready] Enquanto ele fala, os dois fazem ele parar e ouvir você")

@@ -1,6 +1,6 @@
 # Jarvis
 
-A voice assistant for Windows that understands Brazilian Portuguese. Say "hey jarvis" and ask it to play music, send a WhatsApp message, set a reminder, control the PC or just talk.
+A voice assistant for Windows that understands Brazilian Portuguese. Say "ei, jarvis" ("hey, jarvis") and ask it to play music, send a WhatsApp message, set a reminder, control the PC or just talk.
 
 [Versão em português](README.pt-BR.md)
 
@@ -22,13 +22,13 @@ A voice assistant for Windows that understands Brazilian Portuguese. Say "hey ja
 | Classes and grades from JúpiterWeb (USP) | "quais minhas aulas amanhã", "saiu nota nova" |
 | Anything else | Google's Gemini, on the free API tier, works out what you mean from the conversation and picks from the actions above, or just talks. It looks things up on the web when the answer may have changed |
 
-After each answer it keeps listening for four seconds, so you can go on without repeating "hey jarvis". You can interrupt it while it speaks by saying "hey jarvis" or pressing F9.
+After each answer it keeps listening for four seconds, so you can go on without repeating "ei, jarvis". You can interrupt it while it speaks by saying "ei, jarvis" or pressing F9.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A["hey jarvis / F9"] --> B[Speech to text]
+    A["ei, jarvis / F9"] --> B[Speech to text]
     B --> C{Known command?}
     C -- yes --> D[Run it locally]
     C -- no --> E[Gemini picks actions, the program runs them]

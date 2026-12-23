@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TD
-    A["hey jarvis, F9 ou Iniciar<br>core/ativacao.py"] --> B["Ouve e transcreve<br>core/listener.py"]
+    A["ei, jarvis, F9 ou Iniciar<br>core/ativacao.py"] --> B["Ouve e transcreve<br>core/listener.py"]
     B --> P{"Faltava uma resposta?<br>main.py"}
     P -- sim --> F
     P -- não --> C{"É um comando rápido?<br>core/brain.py"}
@@ -40,7 +40,8 @@ O `Jarvis.pyw` abre o `main.py` com um terminal invisível e guarda a saída em 
 
 - `ativacao.py`: decide quando ouvir. Roda um comando por vez, e o F9 continua valendo se o microfone falhar. A cada 30 segundos, tenta de novo.
 - `instancia.py`: impede dois Jarvis abertos. O segundo só mostra a janela do primeiro.
-- `wake_word.py`: detecta "hey jarvis" no próprio computador.
+- `wake_word.py`: detecta "ei, jarvis" no próprio computador.
+- `sotaque.py`: rede pequena para a pronúncia brasileira; os pesos ficam em `ei_jarvis.npz`, gerado por `treinar_ei_jarvis.py`.
 - `continuacao.py`: depois de uma resposta, separa a fala do silêncio e decide se ela era para o Jarvis. Na dúvida, o Gemini decide.
 - `listener.py`: grava a fala e a transcreve com o serviço do Google.
 - `brain.py`: guarda a lista `_ETAPAS`, com a ordem em que os comandos são tentados. A primeira etapa que reconhece a frase a atende.
