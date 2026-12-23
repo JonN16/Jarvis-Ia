@@ -476,7 +476,8 @@ def ciclo_de_comando(interrompeu=False, audio=None):
     """
     interrompeu: o usuário calou o Jarvis para falar, então ele ouve sem perguntar
     audio: o que ele falou logo depois de uma resposta, sem "hey jarvis"
-    Devolve True se a conversa pode continuar
+    Devolve True se a conversa pode continuar, False se acabou, ou None se o
+    áudio não era para o Jarvis
     """
     if audio is not None:
         _mostrar_status("Processando...", Estado.PROCESSANDO)
@@ -503,7 +504,7 @@ def _continuar_conversa(fala):
     """Atende o que foi dito sem "hey jarvis", se for para o Jarvis"""
     comando, chamado = tirar_chamado(fala)
     if not comando:
-        return ciclo_de_comando() if chamado else False
+        return ciclo_de_comando() if chamado else None
     if not _estado_pendente and (eh_despedida(comando) or _pediu_silencio(comando)):
         return False
     if (not chamado and _estado_pendente and _estado_pendente["tipo"] == "whatsapp_mensagem"
@@ -559,7 +560,7 @@ def _atender(comando, chamado=True):
     if resultado["acao"] == "ignorar":
         _registros.pop()
         print("[Info] Não parecia ser comigo, então ignorei.")
-        return False
+        return None
     if em_duvida:
         anotar()
     if resultado.get("tipo") == "confirmar_pedido":

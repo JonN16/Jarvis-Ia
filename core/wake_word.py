@@ -5,6 +5,7 @@ O áudio é analisado em memória, neste computador, e descartado. Nada é envia
 para a internet antes da ativação.
 """
 
+import time
 from contextlib import contextmanager
 
 import numpy as np
@@ -15,7 +16,6 @@ from openwakeword.vad import VAD
 
 from config import WAKE_WORD, WAKE_WORD_SENSIBILIDADE
 from core.continuacao import CHAMOU, CapturaFala
-from core.som import MedidorDeSom
 
 TAXA = 16000
 # 80 ms por leitura, o tamanho recomendado pelo openWakeWord
@@ -52,24 +52,25 @@ class DetectorWakeWord:
         """
         Espera por até estes segundos alguém falar, sem a frase de ativação.
         Devolve o áudio da fala (int16, 16 kHz, mono), CHAMOU se a pessoa disse a
-        frase de ativação, ou None se ninguém falou. Desiste se o computador
-        estiver tocando algo, para não ouvir a música ou o vídeo.
+        frase de ativação, ou None se ninguém falou.
         """
         self._modelo.reset()
         self._voz.reset_states()
         captura = CapturaFala(segundos)
-        medidor = MedidorDeSom()
+        inicio = time.monotonic()
         with _microfone() as ler:
             while not captura.terminou and not interromper():
                 dados = ler()
-                if medidor.tocando() and not captura.falando:
-                    return None
                 bloco = np.frombuffer(dados, dtype=np.int16)
                 if self.detectar(bloco):
                     return CHAMOU
-                fala = captura.receber(dados, float(self._voz.predict(bloco, frame_size=640)))
+                fala = captura.receber(
+                    dados, float(self._voz.predict(bloco, frame_size=640)),
+                    float(np.sqrt(np.mean(bloco.astype(np.float32) ** 2))))
                 if fala:
                     return fala
+        print(f"[Continuação] Escutei por {time.monotonic() - inicio:.1f} s e "
+              + ("a fala não acabou" if captura.falando else "ninguém falou"))
         return None
 
 

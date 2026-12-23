@@ -19,7 +19,7 @@ WAKE_WORD = "hey jarvis"
 WAKE_WORD_SENSIBILIDADE = 0.5
 # Depois de responder, ouve por estes segundos sem precisar da frase de ativação.
 # Com 0, só ouve depois de "hey jarvis" ou F9
-SEGUNDOS_CONTINUAR = 6
+SEGUNDOS_CONTINUAR = 4
 
 LANGUAGE = "pt-BR"
 SPEECH_RECOGNITION_TIMEOUT = 8
