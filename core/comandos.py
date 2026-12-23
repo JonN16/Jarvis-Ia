@@ -13,7 +13,7 @@ COMANDOS = [
     ("mandar mensagem no WhatsApp e abrir o WhatsApp",
      ["manda mensagem para Ana dizendo que já cheguei", "abrir whatsapp"]),
     ("tocar e controlar música no Spotify, com a conta Premium conectada",
-     ["tocar Legião Urbana", "colocar música no spotify", "pausar spotify",
+     ["tocar Legião Urbana", "tocar playlist treino", "colocar música no spotify", "pausar spotify",
       "próxima no spotify", "o que está tocando no spotify",
       "volume do spotify em 40", "tocar minhas curtidas no spotify"]),
     ("controlar a música que está tocando", ["pausar música", "próxima música"]),
