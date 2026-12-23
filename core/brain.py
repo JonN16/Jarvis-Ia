@@ -591,7 +591,8 @@ def processar_comando(comando):
 
     # ── 0. PEDIDOS ANTERIORES — "você não fez o último comando que eu pedi",
     #    "volta para a música que eu pedi". Quem guarda os pedidos é main.py
-    intencao = interpretar(comando)
+    # Só a parte que pode acionar ações: o texto de uma mensagem não é um pedido
+    intencao = interpretar(comando_lower)
     if intencao:
         return {"acao": intencao, "parametro": "", "resposta": ""}
 
@@ -743,8 +744,10 @@ def processar_comando(comando):
 
         # Playlist específica
         if _RE_PLAYLIST.search(comando_lower):
-            resultado = controlar_spotify("playlist", extrair_nome_playlist(comando))
-            return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
+            playlist = extrair_nome_playlist(comando)
+            resultado = controlar_spotify("playlist", playlist)
+            # "playlist" permite voltar a ela depois ("volta para a playlist anterior")
+            return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"], "playlist": playlist}
         if _RE_PEDIDO_MUSICA.search(comando_lower):
             musica = extrair_musica(comando)
             # Sem dizer qual música, continua a última que estava no Spotify
