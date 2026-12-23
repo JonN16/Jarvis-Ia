@@ -10,6 +10,7 @@ Assistente de voz para Windows que entende português. Diga "hey jarvis" e peça
 
 - Toca e controla o Spotify Premium sem abrir a tela ([como conectar](docs/SPOTIFY.md))
 - Manda mensagens pelo WhatsApp Desktop
+- Passa pedidos ao Muse, o agente da Meta, pelo WhatsApp
 - Marca lembretes, alarmes e timers
 - Conta a previsão do tempo, as notícias e um resumo do dia
 - Lê suas aulas no JúpiterWeb da USP, sem guardar a senha ([como conectar](docs/JUPITER.md))
@@ -32,6 +33,7 @@ Na primeira vez, siga o [guia de instalação](docs/INSTALAR.md). Depois disso, 
    - "qual é sua cor favorita?" - Conversa com IA
    - "quanto está o dólar?" - Pesquisa na internet e responde
    - "me lembra de pagar a conta amanhã às 9" - Avisa por voz na hora
+   - "pede pro Muse me lembrar da prova dia 15" - Manda o pedido para a conversa do Muse no WhatsApp
    - "timer de 5 minutos" ou "me acorda às 7" - Repete até você responder
    - "previsão do tempo" - Na primeira vez, pergunta sua cidade
    - "bom dia" - Hora, tempo, lembretes de hoje e notícias
@@ -54,6 +56,8 @@ Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, 
 O Jarvis lembra dos últimos comandos enquanto está aberto. Diga "você não fez o último comando que eu pedi" ou "tenta de novo" para ele refazer, ou "qual foi o último comando" para ouvir o que você pediu e o que ele respondeu. "Volta para a música que eu pedi" toca de novo a última que você pediu pelo nome, "volta para a playlist anterior" faz o mesmo com playlists, e "não foi essa música que eu pedi" tenta a anterior. Se você disser que algo saiu errado, ele não repete: conta o que entendeu e pede para você dizer de outro jeito. Antes de repetir uma mensagem de WhatsApp, fechar um programa ou desligar o computador, ele pergunta. Essa memória não vai para o Gemini. O log, em `logs/`, também tem o que você pediu e fica só no seu computador.
 
 A janela do WhatsApp aparece por alguns segundos durante o envio e depois volta a ficar como estava. Não mexa no teclado nesse momento. O Jarvis confere o nome da conversa e o texto antes de enviar; se a conversa tiver um nome diferente do que você disse, ele pergunta e lembra da resposta. Essa lista fica só no seu computador, em `conversas_whatsapp.json`; apague o arquivo para ele esquecer. Para testar com um contato sem enviar nada: `python -m services.whatsapp_service "Nome do contato"`.
+
+Para falar com o Muse, a conversa dele precisa já existir no seu WhatsApp. Comece com "pede pro Muse", "pergunta pro Muse" ou "fala pro Muse que". O Jarvis só entrega o pedido: a resposta do Muse chega no WhatsApp, e o Jarvis não a lê. Um lembrete pedido assim fica no Muse, não no Jarvis.
 
 Os lembretes ficam em `lembretes.json`, no seu computador. Para a previsão do tempo, só a cidade é enviada ao Open-Meteo. As notícias vêm do G1. Quando a resposta depende de algo atual, o Gemini escolhe o texto da pesquisa, e o Jarvis o envia ao [Tavily](https://tavily.com), um buscador gratuito que não pede conta, ou ao [Firecrawl](https://firecrawl.dev), também gratuito e sem conta, se o Tavily recusar. A Wikipédia só entra em assuntos que não dependem da data; se nada responder, o Jarvis avisa que não conseguiu pesquisar. A cotação de moedas vem do Banco Central. Cada pesquisa conta como duas perguntas no limite gratuito do Gemini. Sem chave, esses buscadores recusam pesquisas quando passam do limite (erro 429 no log). Para evitar isso, crie uma [chave grátis do Tavily](https://app.tavily.com), sem cartão, com 1.000 pesquisas por mês, e rode `venv\Scripts\python.exe conectar_tavily.py`. A chave fica só no seu computador, no arquivo `.env`.
 
