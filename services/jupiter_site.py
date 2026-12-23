@@ -65,8 +65,9 @@ _JS_LINKS = r"""
 _JS_TELA = r"""
 () => {
   const texto = e => (e.innerText || e.value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  const controles = [...document.querySelectorAll('select, button, input[type=button], input[type=submit]')]
-    .map(e => ({tipo: e.tagName + ' ' + (e.type || ''), id: e.id, nome: e.name || '',
+  const controles = [...document.querySelectorAll(
+      'select, button, input[type=button], input[type=submit], [role=button], .ui-button, .ui-state-default')]
+    .map(e => ({tipo: e.tagName + ' ' + (e.type || ''), id: e.id, classe: String(e.className), nome: e.name || '',
                 texto: e.tagName === 'SELECT' ? e.options.length + ' opções' : texto(e)}));
   // Disciplinas fora de tabelas simples: a cor ou a classe diz se foi aprovada
   const grupos = {};
@@ -81,6 +82,34 @@ _JS_TELA = r"""
   return [{controles, disciplinas: Object.values(grupos).slice(0, 40),
            quadros: document.querySelectorAll('iframe, frame, embed, object').length}];
 }
+"""
+
+# Clica uma vez no botão com o nome do curso e devolve true; false se ainda não apareceu.
+# O texto precisa parecer um curso, para nunca apertar outro botão
+_JS_CLICAR_CURSO = r"""
+() => {
+  const curso = new RegExp('engenharia|bacharelado|licenciatura|ciências? |sistemas de informação'
+    + '|matemática|física|química|estatística', 'i');
+  const outros = /matr[ií]cula|requer|solicit|emitir|enviar|gravar|salvar|excluir|remover|cancelar/i;
+  const botoes = 'button, input[type=button], a, [role=button], [role=tab], [onclick], .ui-button, .ui-state-default';
+  for (const e of document.querySelectorAll('body *')) {
+    const texto = (e.innerText || e.value || '').trim();
+    if (!texto || texto.length > 120 || !curso.test(texto) || outros.test(texto)) continue;
+    if (/\b[A-Z]{3}\d{4}\b/.test(texto) || !e.getClientRects().length) continue;
+    const alvo = e.closest(botoes) || (getComputedStyle(e).cursor === 'pointer' ? e : null);
+    if (!alvo || (alvo.innerText || alvo.value || '').trim().length > 120) continue;
+    const href = alvo.getAttribute('href') || '';
+    if (alvo.type === 'submit' && alvo.form) continue;
+    if (href && !href.startsWith('#') && !href.toLowerCase().startsWith('javascript:')) continue;
+    alvo.click();
+    return true;
+  }
+  return false;
+}
+"""
+
+_JS_TEM_CREDITOS = r"""
+() => [...document.querySelectorAll('#creditos td')].some(c => /^\d+$/.test(c.textContent.trim()))
 """
 
 
@@ -166,7 +195,7 @@ def _descrever_tela(pagina) -> list[dict]:
         return []
     for item in tela["controles"] + tela["disciplinas"]:
         for campo, valor in item.items():
-            if campo in ("id", "nome"):
+            if campo in ("id", "nome", "classe"):
                 item[campo] = re.sub(r"\d", "9", valor)
             elif campo in ("texto", "dica"):
                 item[campo] = mascarar(valor)
@@ -211,19 +240,34 @@ def _ler_grade(pagina) -> list[dict]:
     return _tabelas(pagina)
 
 
+def _abrir_curso(pagina) -> bool:
+    """
+    Em Evolução no curso, o conteúdo só aparece depois de clicar no botão com o nome
+    do curso. É o único botão, além do Buscar, que o Jarvis aperta depois do login.
+    """
+    from playwright.sync_api import Error
+    try:
+        pagina.wait_for_function(_JS_CLICAR_CURSO, polling=250, timeout=ESPERA_DADOS * 1000)
+        return True
+    except Error:
+        return False
+
+
 def _buscar_evolucao(pagina):
-    """A tabela de créditos vem vazia até escolher o programa e buscar, como na grade horária"""
     from playwright.sync_api import Error
     espera = ESPERA_DADOS * 1000
+    clicou = _abrir_curso(pagina)
     try:
-        pagina.wait_for_selector('option[value="1"]', state="attached", timeout=espera)
-        pagina.dispatch_event("#buscar", "click", timeout=espera)
-        pagina.wait_for_function(
-            "() => [...document.querySelectorAll('#creditos td')].some(c => /^\\d+$/.test(c.textContent.trim()))",
-            polling=250, timeout=espera)
+        if not clicou:
+            pagina.dispatch_event("#buscar", "click", timeout=1000)
+        pagina.wait_for_function(_JS_TEM_CREDITOS, polling=250, timeout=espera)
         pagina.wait_for_load_state("networkidle", timeout=espera)
-    except Error as e:
-        print(f"    (os créditos não apareceram: {_resumir(e)})", flush=True)
+    except Error:
+        motivo = "cliquei no curso, mas eles não vieram" if clicou else "não achei o botão do curso"
+        print(f"    (os créditos não apareceram: {motivo})", flush=True)
+        for tela in _descrever_tela(pagina):
+            for c in tela["controles"][:25]:
+                print(f"      {c['tipo']} id={c['id']} classe={c['classe']} texto={c['texto']}", flush=True)
 
 
 def _abrir_e_ler(pagina, url, evolucao=False) -> tuple[list[dict], str]:
@@ -241,7 +285,7 @@ def _abrir_e_ler(pagina, url, evolucao=False) -> tuple[list[dict], str]:
     except Error as e:
         # Mesmo sem terminar de carregar, a tela pode já ter as tabelas
         situacao = type(e).__name__
-    if evolucao:
+    if evolucao and "/evolucaoCurso" in pagina.url:
         _buscar_evolucao(pagina)
     return _tabelas(pagina), situacao
 

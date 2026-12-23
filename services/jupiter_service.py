@@ -12,7 +12,9 @@ import threading
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from services.jupiter_leitura import achar_siglas, ler_aulas, ler_creditos, ler_notas, notas_novas, sem_acento
+from services.jupiter_leitura import (
+    achar_siglas, descrever_estrutura, ler_aulas, ler_creditos, ler_notas, notas_novas, sem_acento
+)
 from services.jupiter_site import ErroJupiter, ler_site
 
 # Fora da pasta do projeto, para os dados nunca irem para o GitHub nem para o OneDrive
@@ -73,6 +75,10 @@ def _ler_e_guardar(diagnostico=False) -> str:
 
     aulas, notas = ler_aulas(lido["grade"]), ler_notas(lido["notas"])
     creditos = ler_creditos(lido["notas"])
+    if creditos is None:
+        # O formato da tabela, sem os números, para descobrir o que mudou
+        for tabela in descrever_estrutura([t for t in lido["notas"] if t["id"] == "creditos"]):
+            print("    Formato da tabela de créditos:", *tabela["linhas"], sep="\n      ", flush=True)
     novas = notas_novas(antes.get("notas"), notas)
     agora = datetime.now().isoformat(timespec="minutes")
     dados = {**antes, "nomes": {**nomes, **lido["nomes"]}, "tentativa_em": agora}

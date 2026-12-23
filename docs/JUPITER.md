@@ -22,6 +22,6 @@ Depois é só falar: "quais minhas aulas amanhã?", "saiu nota nova?", "quais mi
 ## Privacidade
 
 - Você digita a senha na página da USP. O Jarvis não a lê nem a guarda, e os cookies somem quando a janela fecha.
-- Ele só abre telas de consulta: grade horária, evolução no curso, histórico, notas e calendário. Não abre as telas de matrícula e não envia formulários.
+- Ele só abre telas de consulta: grade horária, evolução no curso, histórico, notas e calendário. Nelas, só aperta "Buscar" e o botão com o nome do seu curso. Não abre as telas de matrícula e não envia formulários.
 - As aulas e as notas ficam em `%LOCALAPPDATA%\Jarvis\jupiter.json`, neste computador. As respostas não vão para o Gemini. Se você trocar `VOZ` por uma voz da Microsoft, o que o Jarvis fala, inclusive notas, vai para ela.
 - O passo 1 também cria `diagnostico_jupiter.json` na mesma pasta: o formato das telas, com nomes, notas e números trocados por `xxx` e `9`. Ele serve para ensinar as outras telas ao Jarvis.

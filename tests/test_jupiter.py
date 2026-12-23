@@ -99,7 +99,10 @@ class TesteInterpretar(unittest.TestCase):
             "atualizar": ["atualizar o Júpiter", "Jarvis, abre o júpiter web", "entra no Júpiter por favor"],
             "aulas": ["quais minhas aulas amanhã?", "quais são as minhas aulas de amanhã", "que aulas eu tenho hoje",
                       "tenho aula na sexta-feira", "qual a minha próxima aula", "que horas é minha aula amanhã",
-                      "quais aulas eu tenho depois de amanhã"],
+                      "quais aulas eu tenho depois de amanhã", "eu vou ter aula amanhã alguma coisa",
+                      "vou ter aula amanhã?", "tenho aula hoje?", "tem aula na quinta?", "amanhã eu tenho aula",
+                      "será que eu tenho aula hoje", "vai ter aula amanhã ou não", "que horas começa minha aula",
+                      "o que eu tenho de aula na segunda", "quando é minha próxima aula"],
             "notas": ["saiu nota nova?", "saíram as notas", "tem alguma nota nova", "quais minhas notas",
                       "qual foi minha nota em cálculo", "quanto eu tirei em SMA 353", "já saiu a nota de cálculo"],
             "creditos": ["quantos créditos faltam pra formar?", "quantos créditos eu já tenho"],
@@ -107,7 +110,8 @@ class TesteInterpretar(unittest.TestCase):
                        "como estão meus requerimentos"],
             None: ["aulas de violão no youtube", "criar nota compras", "obsidian buscar minhas notas",
                    "tocar júpiter", "abrir chrome", "que horas são", "qual a distância até júpiter",
-                   "nova nota", "quanto é dois mais dois", "a aula foi boa"],
+                   "nova nota", "quanto é dois mais dois", "a aula foi boa",
+                   "não vou ter aula amanhã", "tenho aula de violão amanhã", "me lembra que tenho aula amanhã"],
         }.items():
             for frase in frases:
                 with self.subTest(frase=frase):

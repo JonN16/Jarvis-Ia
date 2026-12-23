@@ -4,19 +4,25 @@ import re
 
 from services.jupiter_leitura import sem_acento
 
-_INICIO = r"(?:(?:jarvis|por favor|ei|oi|e|me (?:diz|diga|fala|fale)|(?:voce )?(?:pode|sabe)|quero saber(?: se)?) )*"
+_INICIO = (r"(?:(?:jarvis|por favor|ei|oi|e|me (?:diz|diga|fala|fale)|(?:voce )?(?:pode|sabe)|quero saber(?: se)?"
+           r"|sera que|entao|mas|ai) )*")
 _DIA = (r"(?:hoje|(?:depois de )?amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)(?: feira)?"
         r"(?: (?:de manha|a tarde|a noite))?")
-_FIM = r"(?: (?:no jupiter(?: ?web)?|na (?:usp|faculdade)|jarvis|por favor))*"
+_FIM = r"(?: (?:no jupiter(?: ?web)?|na (?:usp|faculdade)|jarvis|por favor|alguma coisa|ou nao|ne|mesmo|ai))*"
+_AULA = r"(?:(?:alguma|a|as|minhas?) )*aulas?"
 
 # A frase inteira precisa ser o pedido, para não atender "aulas de violão no YouTube"
 _PEDIDOS = [
     ("atualizar", r"(?:atualiza|atualize|atualizar|abre|abra|abrir|entra|entre|entrar|conecta|conecte|conectar"
                   r"|le|leia|ler|confere|confira|conferir|consulta|consulte|consultar)(?: (?:o|no|ao|meu))*"
                   r" jupiter(?: ?web)?"),
-    ("aulas", rf"(?:(?:quais|qual|que)(?: (?:sao|e))?(?: as| a)?(?: minhas?)?(?: proximas?)? aulas?"
-              rf"(?: (?:que )?(?:eu )?(?:tenho|vou ter|tem))?|(?:eu )?(?:tenho|tem|vou ter)(?: alguma)? aulas?"
-              rf"|(?:minha )?proxima aula|minhas aulas|que horas (?:e|sao|comecam?)(?: a| as)?(?: minhas?)? aulas?)"
+    ("aulas", rf"(?:(?:{_DIA}|na {_DIA}) )?(?:(?:quais|qual|que)(?: (?:sao|e|vao ser))?(?: as| a)?(?: minhas?)?"
+              rf"(?: proximas?)? aulas?(?: (?:que )?(?:eu )?(?:tenho|vou ter|vai ter|tem))?"
+              rf"|(?:eu )?(?:tenho|tem|vou ter|vai ter|terei) {_AULA}"
+              rf"|o que (?:eu )?(?:tenho|vou ter|tem) de aula"
+              rf"|(?:minha )?proxima aula|minhas aulas"
+              rf"|(?:que horas|quando) (?:e|sao|comecam?|tenho|tem|vou ter)(?: a| as)?(?: minhas?)?"
+              rf"(?: proxima)? aulas?)"
               rf"(?: (?:de|da|na|no|em|para))?(?: {_DIA})?"),
     ("notas", r"(?:(?:ja )?(?:saiu|sairam|tem|tenho)(?: (?:alguma|a|as|minha|minhas))*"
               r" (?:notas? novas?|novas? notas?|notas?)"

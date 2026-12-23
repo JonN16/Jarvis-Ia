@@ -22,8 +22,9 @@ from services.jupiter_leitura import ler_aulas, ler_creditos, ler_notas  # noqa:
 
 _CHROMIUM = os.getenv("CHROMIUM")
 _MENU = """<a href="gradeHoraria?codmnu=4759">Grade horária</a> <a href="notas?codmnu=1">Notas e faltas</a>
-<a href="evolucao?codpes=7654321">Evolução no curso</a>
-<a href="#">Calendário Escolar</a> <a href="calendario">2026</a> <a href="creditos">Créditos</a> <a href="fazer">Fazer Matrícula</a>
+<a href="evolucaoCurso?codpes=7654321">Evolução no curso</a>
+<a href="#">Calendário Escolar</a> <a href="calendario">2026</a> <a href="creditos">Créditos</a>
+<a href="fazer">Fazer Matrícula</a>
 <a href="remover">Remoção de matrículas do semestre atual</a> <a href="pedir">Requerimento de matrícula</a>
 <a href="efetivar">Etapa Virtual de Efetivação de Matrícula</a>
 <a href="https://exemplo.com/notas">Notas de fora</a>"""
@@ -44,12 +45,15 @@ _PAGINAS = {
     "notas": """<table><tr><td>Semestre</td><td>Disciplina</td><td>Nota</td></tr>
         <tr><td>2026/1</td><td>SMA0353 - Cálculo I</td><td>8,0</td></tr></table>""",
     # Como no site real, a tabela existe desde o começo e só se enche depois de buscar
-    "evolucao": """<table><tr><td>Aluno</td><td>Fulano</td></tr></table>
-        <select id="curso"><option value="1">Curso</option></select><button id="buscar">Buscar</button>
-        <div id="g"></div><table id="creditos"><tr><td></td><td>Obrigatórios</td></tr>
+    "evolucaoCurso": """<table><tr><td>Aluno</td><td>Fulano</td></tr></table>
+        <button onclick="location='pedir'">Requerimento de Engenharia</button> <a href="fazer">Engenharia</a>
+        <div id="lista"></div><div id="g"></div><table id="creditos"><tr><td></td><td>Obrigatórios</td></tr>
         <tr><td>Créditos (ou CH) exigidos pelo currículo</td><td></td></tr>
         <tr><td>Créditos Aula adquiridos</td><td></td></tr><tr><td>Créditos Trabalho adquiridos</td><td></td></tr>
-        </table><script>buscar.onclick = () => setTimeout(() => {
+        </table><script>setTimeout(() => {
+          lista.innerHTML = '<span class="ui-button">Engenharia de Computação</span>';
+          lista.onclick = abrir}, 500);
+        const abrir = () => setTimeout(() => {
           g.innerHTML = '<div class="aprovado" title="SSC0621 com 7,5">SSC0621</div>';
           [160, 90, 12].forEach((n, i) => { creditos.rows[i + 1].cells[1].textContent = n; })}, 300)</script>""",
     "calendario": "<p>Calendário</p>",
