@@ -8,7 +8,8 @@ eles são tentados, que importa: a primeira etapa que reconhece a frase a atende
 import re
 
 from core.rapidos import (
-    agenda, aplicativos, editar_modos, janelas, jupiter, memoria, modos, notas, sistema, spotify, web, whatsapp
+    agenda, aplicativos, editar_modos, janelas, jupiter, memoria, modos, muse, notas, sistema, spotify, web,
+    whatsapp
 )
 from core.rapidos.respostas import PARA_A_IA
 from core.ultimo_comando import interpretar
@@ -44,7 +45,10 @@ def _pedidos_anteriores(comando, texto):
 # Cada etapa recebe a frase inteira e a parte dela que pode acionar ações, em
 # minúsculas. Devolve o resultado, ou None para passar à próxima
 _ETAPAS = [
-    # Antes de tudo, para o texto da mensagem não ser confundido com outro
+    # Antes do WhatsApp, que trataria "pede pro musa" como uma pessoa
+    muse.pedir_ao_muse,
+    muse.abrir_conversa,
+    # Antes de tudo que age, para o texto da mensagem não ser confundido com outro
     # comando ("... dizendo que vou dormir")
     whatsapp.enviar_mensagem,
     # Antes de fechar_app, que trataria "encerrar o jarvis" como um programa

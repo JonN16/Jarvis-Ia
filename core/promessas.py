@@ -9,8 +9,8 @@ _AVISO = r"(?:lembretes?|alarmes?|despertador|timer|temporizador)"
 _FEITO = (r"(?:definid|marcad|criad|agendad|programad|ativad|configurad|ajustad|anotad|salv|cancelad|apagad|removid"
           r"|adicionad|registrad|enviad|aumentad|diminuíd|reduzid|alterad|pausad)[oa]s?")
 _FIZ = (r"(?:defini|marquei|criei|agendei|programei|ativei|configurei|ajustei|anotei|salvei|cancelei|apaguei|removi"
-        r"|adicionei|liguei|registrei|coloquei|enviei|mandei|aumentei|diminuí|reduzi|alterei|pausei)")
-_COISA = rf"(?:{_AVISO}|mensage(?:m|ns)|volume|brilho|músicas?|modo(?: de)? \w+)"
+        r"|adicionei|liguei|registrei|coloquei|enviei|mandei|pedi|aumentei|diminuí|reduzi|alterei|pausei)")
+_COISA = rf"(?:{_AVISO}|mensage(?:m|ns)|volume|brilho|músicas?|muse|modo(?: de)? \w+)"
 
 _RE_LEMBRETE = re.compile(
     rf"\b{_AVISO}\b.*\b{_FEITO}\b|\b{_FEITO}\b.*\b{_AVISO}\b|\b{_FIZ}\b.*\b{_AVISO}\b"

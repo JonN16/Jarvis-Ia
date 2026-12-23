@@ -118,6 +118,11 @@ class TesteGemini(unittest.TestCase):
         self.assertIn("mandar mensagem no WhatsApp", instrucao)
         self.assertIn("Spotify", instrucao)
 
+    def test_pode_escrever_um_pedido_ao_muse(self):
+        self._responder(json.dumps({"acao": "muse", "parametro": "me lembrar da prova", "resposta": ""}))
+        self.assertEqual(self.gemini.pensar("faz isso para mim")["parametro"], "me lembrar da prova")
+        self.assertIn("muse", self._enviado()["generationConfig"]["responseJsonSchema"]["properties"]["acao"]["enum"])
+
     def test_corrige_so_a_resposta_que_falhou(self):
         self.gemini.pensar("abrir steam")
         self.gemini.corrigir_ultima_resposta("outra resposta", "x")

@@ -47,13 +47,17 @@ def simplificar(texto: str) -> str:
     return " ".join("".join(c for c in separado if unicodedata.category(c) != "Mn").split())
 
 
-def _achar(modos: list[Modo], nome: str) -> Modo | None:
-    """O modo com o nome dito, ou com um quase igual ("jogos" por "jogo")"""
+def _comparar(modos: list[Modo], nome: str) -> tuple[float, Modo | None]:
+    """O modo de nome mais parecido com o dito ("jogos" por "jogo"), e quanto parece, de 0 a 1"""
     dito = simplificar(nome)
     notas = [(SequenceMatcher(None, dito, simplificar(n)).ratio(), i)
              for i, modo in enumerate(modos) for n in modo.nomes]
     nota, posicao = max(notas, default=(0, 0))
-    return modos[posicao] if nota >= 0.8 else None
+    return (nota, modos[posicao]) if nota >= 0.8 else (0, None)
+
+
+def _achar(modos: list[Modo], nome: str) -> Modo | None:
+    return _comparar(modos, nome)[1]
 
 
 def juntar(nomes: list[str]) -> str:
@@ -146,10 +150,12 @@ def tirar_modo(fala: str, modos: list[Modo]) -> tuple[Modo | None, bool, str]:
     """O modo citado na fala, se ela fala do modo ligado sem dizer o nome, e a fala sem isso"""
     for achado in _RE_NO_MODO.finditer(fala):
         depois = fala[achado.end():].split()
-        for quantas in range(min(3, len(depois)), 0, -1):
-            modo = _achar(modos, " ".join(depois[:quantas]))
-            if modo:
-                return modo, False, " ".join([fala[:achado.start()], *depois[quantas:]])
+        # O nome pode ter várias palavras. Entre os parecidos, vale o mais exato, para
+        # "modo estudo e abre..." não levar o "e" junto; no empate, o mais comprido
+        candidatos = [(*_comparar(modos, " ".join(depois[:n])), n) for n in range(1, min(6, len(depois)) + 1)]
+        _, modo, quantas = max(candidatos, key=lambda c: (c[0], c[2]), default=(0, None, 0))
+        if modo:
+            return modo, False, " ".join([fala[:achado.start()], *depois[quantas:]])
         if not depois or _RE_NESSE_MODO.match(achado[0]):
             return None, True, " ".join([fala[:achado.start()], *depois])
     return None, False, fala

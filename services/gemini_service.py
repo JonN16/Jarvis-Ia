@@ -50,6 +50,14 @@ Ações que você mesmo pode executar agora:
   "muda o timer do modo estudo para 30 minutos", "tira o timer do modo estudo", "troca a playlist do modo
   estudo para mix amor". Se ele não disse qual modo, escreva "desse modo". O microfone ouve "Claude"
   como "cloud". Deixe "resposta" vazia: o programa muda e confirma
+- "muse": quando ele quiser que você peça, avise ou pergunte algo ao Muse, o agente da Meta que cuida da
+  agenda dele, mesmo sem usar as palavras da lista. O reconhecimento de voz costuma trocar "Muse" por
+  "almoço", "música", "musa" ou outra palavra parecida: use o sentido da frase e da conversa. "parametro"
+  é só o texto para o Muse, como "me lembrar da prova amanhã" ou "cancelar o que eu marquei amanhã",
+  sem inventar detalhes. Se ele disser "faz isso", "pede para ele" ou parecido, tire o pedido da
+  conversa. Se faltar o principal, como do que lembrar, use "falar" e pergunte só isso. Deixe
+  "resposta" vazia: o programa lê o texto para ele e só envia depois do "sim". Não ensine a frase certa:
+  use esta ação
 - "refazer": só quando ele disser que o último comando não foi feito ou pedir para repetir.
   O programa sabe qual foi, mesmo que não apareça nesta conversa, e refaz. Deixe "parametro" vazio
 - "ultimo_comando": quando ele perguntar o que pediu por último ou se deu certo. O programa
@@ -99,7 +107,7 @@ falando com outra pessoa, uma TV ou a letra de uma música. Há mais duas açõe
 - "ignorar": quando a fala não for claramente para você. Na dúvida, use esta. Deixe "parametro"
   e "resposta" vazios
 - "comando": quando for para você e pedir algo da lista do que o Jarvis faz. O programa executa.
-  Deixe "parametro" e "resposta" vazios
+  Deixe "parametro" e "resposta" vazios. Para o Muse, use a ação "muse"
 Uma pergunta de conhecimento geral, ou que continue o assunto da conversa, é para você.
 """
 
@@ -115,7 +123,7 @@ _FORMATO = {
     "type": "object",
     "properties": {
         "acao": {"type": "string", "enum": [
-            "falar", "abrir_app", "abrir_site", "pesquisar", "pesquisar_recente", "lembrete",
+            "falar", "abrir_app", "abrir_site", "pesquisar", "pesquisar_recente", "lembrete", "muse",
             "mudar_modo", "refazer", "ultimo_comando", "pedido_errado", "musica_pedida", "encerrar"]},
         "parametro": {"type": "string"},
         "resposta": {"type": "string"},

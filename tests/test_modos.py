@@ -373,3 +373,19 @@ def test_continuacao_reconhece_a_mudanca():
 def test_condicao_que_nao_sabe_guardar_nao_e_feita_agora(modos, frase):
     assert modos.processar(frase) is None
     assert not modos.acionados()
+
+
+def test_muse_e_modos_nao_se_confundem(modos):
+    from core.rapidos.muse import interpretar_muse
+    for frase in ("coloca o discord no modo estudo", "coloca a música do mix amor no modo estudo",
+                  "troca a música do modo estudo para mix amor", "usa essa playlist no modo estudo",
+                  "quando eu pedir o modo estudo quero que você abra o cloud", "modo estudo", "sair do modo",
+                  "muda o timer do modo estudo para 30 minutos", "quando eu pedir modo estudo toca música",
+                  "tira a música do modo estudo"):
+        assert interpretar_muse(frase) is None, frase
+    for frase in ("pede pro muse me lembrar do modo estudo amanhã às 8", "coloca no muse um lembrete do modo estudo",
+                  "fala pro muse abrir o discord no modo estudo", "muse, me lembra de usar o modo estudo"):
+        modos.processar(frase)
+        assert _modo().abrir == ["claude"], frase
+        modos.abrir_app.assert_not_called()
+        modos.criar.assert_not_called()
