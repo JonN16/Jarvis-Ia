@@ -4,6 +4,7 @@ tecla F9 ou pelo botão Iniciar. Só um comando roda por vez.
 """
 
 import threading
+import time
 from enum import Enum, auto
 
 
@@ -47,6 +48,11 @@ class Ativador:
             if calou:
                 self._interrompeu = True
             self._pedido.set()
+
+    def esperar_livre(self):
+        """Espera o comando atual terminar; retorna na hora se não há nenhum"""
+        while self._em_comando.is_set() and not self._encerrar.is_set():
+            time.sleep(0.2)
 
     def em_comando(self) -> bool:
         """True enquanto ouve ou executa um comando"""

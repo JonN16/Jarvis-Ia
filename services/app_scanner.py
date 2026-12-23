@@ -7,7 +7,7 @@ import os
 import json
 from pathlib import Path
 
-_CACHE_FILE = "apps_cache.json"
+_CACHE_FILE = Path(__file__).resolve().parent.parent / "apps_cache.json"
 
 _USER = os.path.expanduser("~")
 _LOCAL = os.environ.get("LOCALAPPDATA", "")
@@ -386,7 +386,7 @@ def listar_apps():
     """Exibe todos os apps encontrados"""
     apps = get_apps()
     if not apps:
-        print("Nenhum app encontrado. Rode: python app_scanner.py")
+        print("Nenhum app encontrado. Rode: python -m services.app_scanner")
         return
 
     por_exe = {}

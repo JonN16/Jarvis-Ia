@@ -9,6 +9,7 @@ import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from core.datas import dizer_data
 from core.lembretes import Pedido, dizer_duracao, dizer_quando
 
 ARQUIVO = Path(__file__).resolve().parent.parent / "lembretes.json"
@@ -59,8 +60,13 @@ def criar(pedido: Pedido) -> str:
         return f"Timer de {dizer_duracao(pedido.duracao)} contando."
     quando = dizer_quando(pedido.quando, agora, pedido.repetir)
     if pedido.tipo == "alarme":
-        return f"Alarme marcado para {quando}."
-    return f"Certo, vou te lembrar {quando}" + (f": {pedido.texto}." if pedido.texto else ".")
+        frase = f"Alarme marcado para {quando}" + (f": {pedido.texto}." if pedido.texto else ".")
+    else:
+        frase = f"Certo, vou te lembrar {quando}" + (f": {pedido.texto}." if pedido.texto else ".")
+    if pedido.era_amanha:
+        outro = dizer_data(pedido.quando.date() + timedelta(days=1), pedido.quando.date()).removeprefix("amanhã, ")
+        frase += f" Se era para {outro}, cancele o {pedido.tipo} e peça de novo dizendo {outro.split(',')[0]}."
+    return f"{frase} Só aviso com o Jarvis aberto e o computador ligado, sem suspender."
 
 
 def listar(so_hoje=False) -> str:

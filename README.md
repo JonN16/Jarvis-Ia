@@ -17,7 +17,8 @@ A voice assistant for Windows that understands Brazilian Portuguese. Say "hey ja
 | Apps, windows, volume, brightness and power | "abrir discord", "volume para 50", "bloquear tela" |
 | Notes and memory in Obsidian | "lembre que meu aniversário é em maio" |
 | Corrections | "não foi essa música que eu pedi", "tenta de novo" |
-| Anything else | Answered by Google's Gemini, on the free API tier |
+| Classes and grades from JúpiterWeb (USP) | "quais minhas aulas amanhã", "saiu nota nova" |
+| Anything else | Answered by Google's Gemini, on the free API tier, with a web lookup when the answer may have changed |
 
 You can interrupt it while it speaks by saying "hey jarvis" or pressing F9.
 
@@ -47,15 +48,17 @@ core/
   brain.py         Order in which commands are tried
   rapidos/         Commands, one module per subject
   lembretes.py     Understands reminder requests
+  promessas.py     Stops the AI from claiming actions it did not take
   datas.py         Dates and times in spoken Portuguese
   voice.py         Speech queue that can be interrupted
   wake_word.py     Local wake word detection
 services/          Spotify, WhatsApp, Gemini, Obsidian, weather, news and Windows
 ui/                Animated window
+docs/              Guides, in Portuguese
 tests/             Automated tests
 ```
 
-[ARCHITECTURE.md](ARCHITECTURE.md) has more detail, in Portuguese.
+[docs/ARQUITETURA.md](docs/ARQUITETURA.md) has more detail, in Portuguese.
 
 ## Getting started
 
@@ -70,7 +73,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-For open conversation, create a free key at [Google AI Studio](https://aistudio.google.com/apikey) and save it in the `GEMINI_API_KEY` environment variable. Without it, the built-in commands still work. Spotify needs a Premium account and a one-time setup, described in [SPOTIFY_SETUP.md](SPOTIFY_SETUP.md) (in Portuguese).
+For open conversation, create a free key at [Google AI Studio](https://aistudio.google.com/apikey) and save it in the `GEMINI_API_KEY` environment variable. Without it, the built-in commands still work. Spotify needs a Premium account and a one-time setup, described in [docs/SPOTIFY.md](docs/SPOTIFY.md) (in Portuguese).
 
 ## Tests
 
@@ -86,7 +89,9 @@ Windows, the microphone and every online service are simulated, so the tests run
 - The wake word is detected on the computer. Audio leaves it only after activation, when Google transcribes the command.
 - Questions that are not built-in commands go to Gemini with the recent conversation. On the free tier, Google may use that text to improve its products.
 - WhatsApp messages and Obsidian notes are not sent to Gemini unless `ENVIAR_DADOS_PESSOAIS` is turned on in `config.py`.
+- For JúpiterWeb, you type the password on the university's own page. Jarvis never reads or stores it, and grades stay on the computer. Setup is in [docs/JUPITER.md](docs/JUPITER.md) (in Portuguese).
 - Weather requests send only the city to Open-Meteo.
+- Web lookups send only the search text, written by Gemini, to Tavily, or to Firecrawl if Tavily refuses. Wikipedia is a last resort, never used for current topics. Exchange rates come from the Central Bank of Brazil, which receives only the currency code. No account is needed; an optional free Tavily key, saved locally by `conectar_tavily.py`, raises the limit.
 
 ## Built with
 

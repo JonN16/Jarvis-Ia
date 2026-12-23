@@ -13,7 +13,8 @@ from core.rapidos.whatsapp import (
     responder_contato_whatsapp
 )
 from core.informacoes import interpretar_tempo, limpar_cidade
-from core.lembretes import completar_hora
+from core.lembretes import completar_hora, interpretar_lembrete
+from core.promessas import desmentir
 from core.ultimo_comando import (
     DEPENDEM_DO_ANTERIOR, SOBRE_ANTERIORES, Registro, achar_tocado, descrever, e_arriscado,
     eh_sim, interpretar, listar, playlist_nova, tipo_citado
@@ -24,6 +25,7 @@ from services.gemini_service import (
 )
 from core.voice import falar, parar
 from core.memory import adicionar_historico as salvar_historico_disco
+from services.jupiter_service import responder as responder_jupiter
 from services.obsidian_service import buscar_aprendizado
 from services.lembretes_service import Vigia
 from services.tempo_service import prever
@@ -178,6 +180,17 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
 _janela = None
 
 
+# Criado por main(); None quando o ciclo roda sem ele
+_ativador = None
+
+
+def _avisar(texto):
+    """Fala algo que terminou em segundo plano, sem atropelar um comando"""
+    if _ativador:
+        _ativador.esperar_livre()
+    falar(texto)
+
+
 def _mostrar_status(texto, estado):
     print(f"[Status] {texto}")
     if _janela:
@@ -186,7 +199,8 @@ def _mostrar_status(texto, estado):
 
 def _lembrar_comando(comando, resultado):
     """Põe um comando rápido na conversa com a IA, se o usuário permitir"""
-    if ENVIAR_DADOS_PESSOAIS:
+    # Notas e aulas nunca vão para a IA, mesmo com a permissão
+    if ENVIAR_DADOS_PESSOAIS and not resultado.get("privado"):
         adicionar_ao_historico("user", comando)
         adicionar_ao_historico("assistant", resultado.get("resposta", ""))
 
@@ -299,6 +313,18 @@ def _entregar(comando, resultado):
         _encerrar.set()
 
 
+def _marcar_pela_ia(resultado):
+    """A IA só reescreve o pedido de lembrete; quem marca e confirma é o programa"""
+    pedido = interpretar_lembrete(resultado["parametro"])
+    if pedido and pedido.acao in ("criar", "falta_hora"):
+        marcado = tratar_lembrete(pedido, resultado["parametro"])
+    else:
+        marcado = {"acao": "falar", "parametro": "",
+                   "resposta": "Não consegui marcar. Diga, por exemplo, me acorda amanhã às 9."}
+    corrigir_ultima_resposta(resultado["resposta"], marcado["resposta"])
+    return marcado
+
+
 def _obter_resultado(comando, anterior=None):
     """
     Executa o comando rápido ou consulta a IA. anterior é o pedido que veio
@@ -316,6 +342,9 @@ def _obter_resultado(comando, anterior=None):
 
     if resultado:
         print("[Info] Comando direto detectado.")
+        if resultado["acao"] == "jupiter":
+            resultado = {"acao": "falar", "parametro": "", "privado": True,
+                         "resposta": responder_jupiter(resultado["parametro"], comando, _avisar)}
         if resultado["acao"] not in ("aguardar", *SOBRE_ANTERIORES):
             _lembrar_comando(comando, resultado)
         return resultado
@@ -332,12 +361,19 @@ def _obter_resultado(comando, anterior=None):
     # ── Passo 3: Gemini ───────────────────────────────────────────
     print("[Info] Consultando Gemini...")
     resultado = pensar(comando, contexto_obsidian)
+    if resultado["acao"] == "lembrete":
+        return _marcar_pela_ia(resultado)
 
     # Se pediram para abrir algo e a IA só respondeu, nada abriu, diga o que
     # ela disser ("Abrindo a nuvem para você")
     app = extrair_app(comando)
     if app and resultado["acao"] == "falar":
         aviso = avisar_nao_encontrado(app)
+        corrigir_ultima_resposta(resultado["resposta"], aviso)
+        resultado["resposta"] = aviso
+
+    # Também não deixa a IA dizer que marcou ou enviou algo quando só respondeu
+    elif resultado["acao"] == "falar" and (aviso := desmentir(resultado["resposta"])):
         corrigir_ultima_resposta(resultado["resposta"], aviso)
         resultado["resposta"] = aviso
 
@@ -443,7 +479,7 @@ def _criar_detector():
 
 
 def main():
-    global _janela
+    global _janela, _ativador
     from ui.interface import JarvisInterface
 
     print("=" * 50)
@@ -464,7 +500,7 @@ def main():
         vigia.silenciar()
         return parar()
 
-    ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status, calar)
+    ativador = _ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status, calar)
     vigia = Vigia(falar, _encerrar, ativador.em_comando)
     _janela = JarvisInterface(ativador.pedir_comando, ativador.pausar, _encerrar)
 

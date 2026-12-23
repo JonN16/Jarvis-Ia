@@ -30,7 +30,7 @@ _BIBLIOTECAS = [
 _FUNCOES = {
     "app_finder": ["abrir_app"],
     "spotify_service": ["controlar_spotify", "buscar_musica"],
-    "obsidian_service": ["criar_nota", "buscar_notas", "abrir_nota", "aprender_informacao",
+    "obsidian_service": ["criar_nota", "buscar_notas", "aprender_informacao",
                          "buscar_aprendizado", "lembrar_preferencia", "salvar_preferencia"],
     "system_service": ["controlar_sistema"],
     "windows_service": ["controlar_janela", "encerrar_processo_janela"],

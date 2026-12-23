@@ -7,10 +7,11 @@ import os
 import re
 import json
 from datetime import datetime
-from services.obsidian_service import get_vault_path, criar_nota, buscar_notas
+from pathlib import Path
+from services.obsidian_service import get_vault_path
 
 # Arquivo de fallback (caso Obsidian não esteja disponível)
-MEMORY_FILE = "memory.json"
+MEMORY_FILE = Path(__file__).resolve().parent.parent / "memory.json"
 
 
 def get_memory_note_path():
@@ -116,31 +117,6 @@ def adicionar_historico(comando):
     salvar_memoria(memoria)
 
 
-def adicionar_contexto(chave, valor):
-    """Adiciona informação ao contexto da memória"""
-    memoria = carregar_memoria()
-    
-    if "contexto" not in memoria:
-        memoria["contexto"] = {}
-    
-    memoria["contexto"][chave] = {
-        "valor": valor,
-        "data": datetime.now().strftime('%d/%m/%Y %H:%M')
-    }
-    
-    salvar_memoria(memoria)
-
-
-def obter_contexto(chave, default=None):
-    """Obtém informação do contexto"""
-    memoria = carregar_memoria()
-    contexto = memoria.get("contexto", {})
-    
-    if chave in contexto:
-        return contexto[chave].get("valor", default)
-    return default
-
-
 def adicionar_preferencia(chave, valor):
     """Adiciona preferência do usuário"""
     memoria = carregar_memoria()
@@ -164,9 +140,3 @@ def limpar_historico():
     memoria = carregar_memoria()
     memoria["historico"] = []
     salvar_memoria(memoria)
-
-
-def get_ultimos_comandos(n=5):
-    """Retorna os últimos N comandos"""
-    memoria = carregar_memoria()
-    return memoria.get("historico", [])[-n:]

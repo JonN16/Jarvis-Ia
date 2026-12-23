@@ -7,7 +7,7 @@ eles são tentados, que importa: a primeira etapa que reconhece a frase a atende
 
 import re
 
-from core.rapidos import agenda, aplicativos, janelas, memoria, notas, sistema, spotify, web, whatsapp
+from core.rapidos import agenda, aplicativos, janelas, jupiter, memoria, notas, sistema, spotify, web, whatsapp
 from core.ultimo_comando import interpretar
 
 _COMANDO_ENCERRAR = re.compile(
@@ -51,6 +51,7 @@ _ETAPAS = [
     agenda.lembrar,
     agenda.informar,
     memoria.guardar_informacao,
+    jupiter.consultar_jupiter,
     # Antes das etapas que abrem aplicativos
     aplicativos.fechar_app,
     janelas.mudar_tamanho,

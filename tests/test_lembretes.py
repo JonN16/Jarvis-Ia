@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.lembretes import Pedido, completar_hora, interpretar_lembrete  # noqa: E402
+from core.lembretes import Pedido, completar_hora, dizer_quando, interpretar_lembrete  # noqa: E402
 from services import lembretes_service as servico  # noqa: E402
 
 AGORA = datetime(2026, 12, 23, 14, 0)  # quarta-feira
@@ -38,6 +38,10 @@ class TesteInterpretar(unittest.TestCase):
             ("me acorda às 7", "alarme", "24 07:00", ""),
             ("coloca um alarme para as 7 da manhã", "alarme", "24 07:00", ""),
             ("alarme para meia-noite", "alarme", "24 00:00", ""),
+            ("me dê um lembrete de eu acordar amanhã 9:00 da manhã", "alarme", "24 09:00", ""),
+            ("quero acordar amanhã às 9", "alarme", "24 09:00", ""),
+            ("me de um lembrete de tomar remédio às 22h", "lembrete", "23 22:00", "tomar remédio"),
+            ("não me deixa esquecer de pagar a conta amanhã às 10", "lembrete", "24 10:00", "pagar a conta"),
             ("timer de 5 minutos", "timer", "23 14:05", ""),
             ("coloca um timer de 10 minutos para o arroz", "timer", "23 14:10", "o arroz"),
             ("inicia um timer de vinte e cinco minutos", "timer", "23 14:25", ""),
@@ -47,6 +51,29 @@ class TesteInterpretar(unittest.TestCase):
                 self.assertIsNotNone(p)
                 self.assertEqual((p.acao, p.tipo, p.quando and f"{p.quando:%d %H:%M}", p.texto),
                                  ("criar", tipo, quando, texto))
+
+    def test_amanha_de_madrugada_e_o_mesmo_dia(self):
+        madrugada = datetime(2026, 12, 23, 4, 29)
+        for frase, quando, era_amanha in [
+            ("me acorda amanhã às 9", "23 09:00", True),
+            ("me acorda quinta às 9", "24 09:00", False),
+            ("me acorda depois de amanhã às 9", "25 09:00", False),
+            ("me acorda às 9", "23 09:00", False),
+            ("me lembra todo dia às 9 de estudar", "23 09:00", False),
+        ]:
+            with self.subTest(frase=frase):
+                p = interpretar_lembrete(frase, madrugada)
+                self.assertEqual((f"{p.quando:%d %H:%M}", p.era_amanha), (quando, era_amanha))
+
+    def test_diz_a_data(self):
+        for quando, esperado in [
+            (datetime(2026, 12, 23, 21), "hoje, quarta, dia 23, às 21 horas"),
+            (datetime(2026, 12, 24, 9), "amanhã, quinta, dia 24, às 9 horas"),
+            (datetime(2026, 12, 25, 0), "sexta, dia 25, à meia-noite"),
+            (datetime(2027, 1, 4, 13, 5), "segunda, dia 4 de janeiro, às 13:05"),
+        ]:
+            with self.subTest(esperado=esperado):
+                self.assertEqual(dizer_quando(quando, AGORA), esperado)
 
     def test_repetidos(self):
         for frase, quando, repetir, texto in [
@@ -88,6 +115,7 @@ class TesteInterpretar(unittest.TestCase):
     def test_nao_sao_lembretes(self):
         for frase in [
             "lembre que meu aniversário é em maio", "lembra que eu gosto de pizza",
+            "quero acordar mais disposto", "quero acordar meu filho às 7",
             "me lembra quem descobriu o brasil", "me lembra o que eu pedi", "me lembra do último comando",
             "o que você lembra de mim", "tocar música", "abrir discord", "que horas são", "desligar o computador",
         ]:
@@ -123,6 +151,12 @@ class TesteServico(unittest.TestCase):
         self.vigia.conferir(quando)
         self.vigia.conferir(quando + timedelta(minutes=5))
         self.assertEqual(self.falas, ["Lembrete: beber água."])
+
+    def test_confirmacao_explica_o_dia_e_o_limite(self):
+        frase = servico.criar(Pedido("criar", "alarme", "", datetime(2099, 12, 23, 9), era_amanha=True))
+        self.assertIn("dia 23", frase)
+        self.assertIn("Se era para quinta, dia 24, cancele o alarme", frase)
+        self.assertIn("Jarvis aberto", frase)
 
     def test_espera_o_comando_terminar(self):
         quando = datetime.now()

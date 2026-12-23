@@ -3,7 +3,7 @@ Conecta o Jarvis à sua conta do Spotify. Rode uma vez:
 
     venv\\Scripts\\python.exe conectar_spotify.py
 
-O passo a passo está em SPOTIFY_SETUP.md. Tudo fica só neste computador.
+O passo a passo está em docs/SPOTIFY.md. Tudo fica só neste computador.
 """
 
 import os
