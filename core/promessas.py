@@ -9,8 +9,8 @@ _AVISO = r"(?:lembretes?|alarmes?|despertador|timer|temporizador)"
 _FEITO = (r"(?:definid|marcad|criad|agendad|programad|ativad|configurad|ajustad|anotad|salv|cancelad|apagad|removid"
           r"|adicionad|registrad|enviad|aumentad|diminuíd|reduzid|alterad|pausad)[oa]s?")
 _FIZ = (r"(?:defini|marquei|criei|agendei|programei|ativei|configurei|ajustei|anotei|salvei|cancelei|apaguei|removi"
-        r"|adicionei|registrei|coloquei|enviei|mandei|aumentei|diminuí|reduzi|alterei|pausei)")
-_COISA = rf"(?:{_AVISO}|mensage(?:m|ns)|volume|brilho|músicas?)"
+        r"|adicionei|liguei|registrei|coloquei|enviei|mandei|aumentei|diminuí|reduzi|alterei|pausei)")
+_COISA = rf"(?:{_AVISO}|mensage(?:m|ns)|volume|brilho|músicas?|modo(?: de)? \w+)"
 
 _RE_LEMBRETE = re.compile(
     rf"\b{_AVISO}\b.*\b{_FEITO}\b|\b{_FEITO}\b.*\b{_AVISO}\b|\b{_FIZ}\b.*\b{_AVISO}\b"
@@ -21,7 +21,8 @@ _RE_LEMBRETE = re.compile(
 # "Volume aumentado" afirma que fez; "a música foi criada em 1962" é uma informação
 _RE_OUTRA = re.compile(
     rf"(?:\w+[,!.]? )?(?:(?:a|o|sua) )?{_COISA} (?:(?:já )?(?:foi|está) )?"
-    r"(?:enviad|ajustad|aumentad|diminuíd|reduzid|alterad|pausad)[oa]s?\b"
+    r"(?:enviad|ativad|ligad|ajustad|aumentad|diminuíd|reduzid|alterad|pausad)[oa]s?\b"
+    r"|(?:ativando|ligando|iniciando|entrando no) (?:o )?modo\b"
     rf"|.*\b{_FIZ}\b(?: \w+){{0,3}} {_COISA}\b")
 # "Não marquei", "se o Jarvis estiver aberto, eu te aviso", "para marcar, diga": não afirmam que fez
 _RE_NAO_AFIRMA = re.compile(r"\b(?:(?:não|nunca|nenhum|se|quando|caso|diga|dizer|para \w+[aeio]r|pode(?! deixar))\b).*")
