@@ -10,9 +10,10 @@ from core.brain import processar_comando
 from core.continuacao import eh_despedida, parece_pedido, tirar_chamado
 from core.rapidos.agenda import tratar_lembrete
 from core.rapidos.modos import trocar_musica
+from core.rapidos.muse import corrigir_pedido, interpretar_muse, mostrar_conversa, perguntar_se_envia
 from core.rapidos.memoria import obter_contexto_obsidian
 from core.rapidos.whatsapp import (
-    confirmar_conversa_whatsapp, enviar_whatsapp, extrair_contato_e_mensagem, remover_texto_mensagem,
+    MUSE, confirmar_conversa_whatsapp, enviar_whatsapp, extrair_contato_e_mensagem, remover_texto_mensagem,
     responder_contato_whatsapp
 )
 from core.informacoes import interpretar_tempo, limpar_cidade
@@ -99,6 +100,15 @@ def _limpar_estado():
     _estado_pendente = None
 
 
+def _texto_para_o_muse(fala: str) -> str | None:
+    """O texto do pedido, se a fala é um pedido completo ao Muse"""
+    solto = interpretar_muse(fala)
+    if solto:
+        return solto[0]
+    contato, mensagem = extrair_contato_e_mensagem(fala)
+    return mensagem if contato == MUSE else None
+
+
 def _resolver_estado_pendente(comando: str) -> dict | None:
     """
     Se há um estado pendente, resolve com o novo comando.
@@ -131,13 +141,20 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
     if tipo == "confirmar_pedido":
         pedido = _estado_pendente
         _limpar_estado()
-        if eh_sim(comando):
+        if eh_sim(comando) or _RE_E_ESSA.fullmatch(comando.lower().strip(" .,!")):
             if pedido["contato"]:
+                if pedido["original"]:
+                    _registros.append(Registro(pedido["original"]))
                 return enviar_whatsapp(pedido["contato"], pedido["mensagem"])
             _registros.append(Registro(pedido["mensagem"]))
             return _obter_resultado(pedido["mensagem"])
         if _eh_cancelamento(comando):
-            return {"acao": "falar", "parametro": "", "resposta": "Ok."}
+            # Não é a resposta do pedido anterior, que já terminou
+            return _so_falar("Ok, não mandei nada." if pedido["contato"] else "Ok.")
+        if pedido["contato"] == MUSE:
+            correto = _texto_para_o_muse(comando) or corrigir_pedido(comando)
+            if correto:
+                return {**perguntar_se_envia(correto), "original": pedido["original"]}
         return None  # é outro pedido
 
     # ── Lembrete, alarme ou timer: aguardando a hora ──────────────
@@ -189,6 +206,9 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
         if _eh_cancelamento(comando):
             return {"acao": "falar", "parametro": "", "resposta": "Ok, mensagem cancelada."}
 
+        if contato == MUSE:
+            # Repetiu o pedido inteiro: "pede pro Muse me lembrar da prova"
+            comando = _texto_para_o_muse(comando) or comando
         # O comando inteiro é a mensagem
         return enviar_whatsapp(contato, comando)
 
@@ -253,6 +273,8 @@ def _aguardar_proxima_fala(comando, resultado):
         "mensagem": resultado.get("mensagem"),
         "conversa": resultado.get("conversa"),
         "pergunta": resultado.get("resposta", ""),
+        # A fala que levou à pergunta, quando ela só vira um pedido com o "sim"
+        "original": resultado.get("original"),
     }
     _registrar(resultado)
     _lembrar_comando(comando, resultado)
@@ -361,6 +383,24 @@ def _trocar_musica_pela_ia(resultado):
     return trocada
 
 
+def _pedir_ao_muse_pela_ia(resultado):
+    """A IA só escreve o texto; quem confere com o usuário e envia é o programa"""
+    pedido = resultado["parametro"].strip(" .")
+    pergunta = perguntar_se_envia(pedido) if pedido else {
+        "acao": "aguardar", "tipo": "whatsapp_mensagem", "contato": MUSE,
+        "resposta": "O que você quer pedir ao Muse?"}
+    corrigir_ultima_resposta(resultado["resposta"], pergunta["resposta"])
+    return pergunta
+
+
+def _abrir_ultima_conversa():
+    """"Abre a conversa dele": a última para onde uma mensagem foi enviada"""
+    contato = next((r.envio[0] for r in reversed(_registros) if r.envio), None)
+    if contato:
+        return mostrar_conversa(contato)
+    return {"acao": "falar", "parametro": "", "resposta": "De quem? Diga, por exemplo, abre a conversa do Muse."}
+
+
 def _obter_resultado(comando, anterior=None, em_duvida=False):
     """
     Executa o comando rápido ou consulta a IA. anterior é o pedido que veio
@@ -382,6 +422,8 @@ def _obter_resultado(comando, anterior=None, em_duvida=False):
         if resultado["acao"] == "jupiter":
             resultado = {"acao": "falar", "parametro": "", "privado": True,
                          "resposta": responder_jupiter(resultado["parametro"], comando, _avisar)}
+        if resultado["acao"] == "abrir_ultima_conversa":
+            resultado = _abrir_ultima_conversa()
         if resultado["acao"] not in ("aguardar", *SOBRE_ANTERIORES):
             _lembrar_comando(comando, resultado)
         return resultado
@@ -412,6 +454,8 @@ def _obter_resultado(comando, anterior=None, em_duvida=False):
         resultado = pensar(comando, contexto_obsidian)
     if resultado["acao"] == "lembrete":
         return _marcar_pela_ia(resultado)
+    if resultado["acao"] == "muse":
+        return _pedir_ao_muse_pela_ia(resultado)
     if resultado["acao"] == "musica_do_modo":
         return _trocar_musica_pela_ia(resultado)
 
@@ -480,9 +524,16 @@ def _precisa_confirmar(comando):
 
 def _confirmar_pedido(pedido, contato=""):
     """Pergunta antes de atender. Com contato, o pedido é o texto da mensagem para ele"""
+    original = None
+    if not contato and all(extrair_contato_e_mensagem(pedido)):
+        # Lê a mensagem, e não a frase inteira, para a pessoa perceber um erro nela
+        original = pedido
+        contato, pedido = extrair_contato_e_mensagem(pedido)
+    if contato == MUSE:
+        return {**perguntar_se_envia(pedido), "original": original}
     pergunta = f"Envio para {contato}: {pedido}?" if contato else f"Você quer que eu faça isto: {pedido}?"
     return {**_so_falar(pergunta), "acao": "aguardar", "tipo": "confirmar_pedido",
-            "contato": contato, "mensagem": pedido}
+            "contato": contato, "mensagem": pedido, "original": original}
 
 
 def ciclo_de_comando(interrompeu=False, audio=None):
@@ -523,7 +574,9 @@ def _continuar_conversa(fala):
     if (not chamado and _estado_pendente and _estado_pendente["tipo"] == "whatsapp_mensagem"
             and not _eh_cancelamento(comando)):
         # Pode ter sido outra pessoa falando: confere antes de enviar
-        _aguardar_proxima_fala(comando, _confirmar_pedido(comando, _estado_pendente["contato"]))
+        contato = _estado_pendente["contato"]
+        texto = _texto_para_o_muse(comando) if contato == MUSE else None
+        _aguardar_proxima_fala(comando, _confirmar_pedido(texto or comando, contato))
         return True
     return _atender(comando, chamado)
 
@@ -548,16 +601,18 @@ def _atender(comando, chamado=True):
         _entregar(comando, resultado_pendente)
         return True
 
-    em_duvida = not chamado and not parece_pedido(comando)
+    # Um pedido ao Muse que já vai perguntar antes de enviar
+    para_o_muse = interpretar_muse(comando) is not None
+    em_duvida = not chamado and not _texto_para_o_muse(comando) and not parece_pedido(comando)
     if not em_duvida:
         anotar()
-        if not chamado and _precisa_confirmar(comando):
+        if not chamado and not para_o_muse and _precisa_confirmar(comando):
             _aguardar_proxima_fala(comando, _confirmar_pedido(comando))
             return True
 
     # ── Limpar histórico ──────────────────────────────────────────────
     texto_comando = remover_texto_mensagem(comando).lower()
-    if not em_duvida and any(w in texto_comando for w in [
+    if not em_duvida and not para_o_muse and any(w in texto_comando for w in [
             "esquece tudo", "limpar histórico", "limpar conversa",
             "nova conversa", "recomeçar conversa", "zerar conversa"]):
         limpar_historico()
@@ -578,6 +633,7 @@ def _atender(comando, chamado=True):
         anotar()
     if resultado.get("tipo") == "confirmar_pedido":
         _registros.pop()  # só vira um pedido com o "sim"
+        resultado.setdefault("original", comando)
     elif resultado["acao"] in SOBRE_ANTERIORES:
         _registros.pop()  # a fala é sobre outro pedido, não é um pedido
         resultado = _tratar_anteriores(resultado["acao"], comando)
