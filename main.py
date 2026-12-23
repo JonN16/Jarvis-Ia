@@ -7,7 +7,10 @@ from core.actions import executar
 from core.brain import (
     processar_comando, obter_contexto_obsidian, remover_texto_mensagem, responder_contato_whatsapp
 )
-from services.gemini_service import pensar, verificar_gemini, adicionar_ao_historico, limpar_historico
+from core.comandos import avisar_nao_encontrado, extrair_app
+from services.gemini_service import (
+    pensar, verificar_gemini, adicionar_ao_historico, corrigir_ultima_resposta, limpar_historico
+)
 from services.whatsapp_service import controlar_whatsapp
 from core.voice import falar
 from core.memory import adicionar_historico as salvar_historico_disco
@@ -191,8 +194,16 @@ def ciclo_de_comando():
         print("[Info] Consultando Gemini...")
         resultado = pensar(comando, contexto_obsidian)
 
+        # Se pediram para abrir algo e a IA só respondeu, nada abriu, diga o que
+        # ela disser ("Abrindo a nuvem para você")
+        app = extrair_app(comando)
+        if app and resultado["acao"] == "falar":
+            aviso = avisar_nao_encontrado(app)
+            corrigir_ultima_resposta(resultado["resposta"], aviso)
+            resultado["resposta"] = aviso
+
         # ── Passo 4: complementa com Obsidian se IA não soube ─────────
-        if resultado and "não" in resultado.get("resposta", "").lower():
+        elif resultado and "não" in resultado.get("resposta", "").lower():
             palavras = [
                 p for p in comando.lower().split()
                 if len(p) > 3 and p not in {"como", "quando", "onde", "que", "qual", "quem"}
