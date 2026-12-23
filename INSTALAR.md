@@ -27,7 +27,7 @@ Execute este comando **UMA VEZ** (já fizemos para você):
 
 ```bash
 # Vá para a pasta do projeto
-cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
+cd C:\Users\joaoe\Jarvis-Ia
 
 # Ative o ambiente virtual
 venv\Scripts\activate
@@ -71,7 +71,7 @@ pip install -r requirements.txt --no-cache-dir
 ## Como Rodar o Jarvis
 
 ```bash
-cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
+cd C:\Users\joaoe\Jarvis-Ia
 venv\Scripts\activate
 python main.py
 ```
@@ -166,7 +166,7 @@ Quando tudo estiver funcionando:
 ## 📞 Resumo Rápido
 
 ```bash
-cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
+cd C:\Users\joaoe\Jarvis-Ia
 venv\Scripts\activate
 python main.py
 ```

@@ -21,7 +21,7 @@ Um assistente de voz profissional baseado em Python que conversa usando o Gemini
 ## 📁 Estrutura do Projeto
 
 ```
-jarvis_projeto/
+Jarvis-Ia/
 ├── main.py                 # Entrada principal
 ├── config.py              # Configurações
 ├── requirements.txt       # Dependências

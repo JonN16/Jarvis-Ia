@@ -4,7 +4,7 @@
 
 ```bash
 # Certifique-se de estar na pasta do projeto
-cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
+cd C:\Users\joaoe\Jarvis-Ia
 
 # Ativar venv
 venv\Scripts\activate
@@ -21,7 +21,7 @@ Crie uma chave em https://aistudio.google.com/apikey e salve na variável de amb
 
 ```bash
 # Volta para a pasta do projeto
-cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
+cd C:\Users\joaoe\Jarvis-Ia
 
 # Ativar venv (se já não estiver)
 venv\Scripts\activate
@@ -74,7 +74,7 @@ Quando a janela mostrar "Diga 'hey jarvis' ou aperte F9", diga "**hey jarvis**" 
 ## 📁 Estrutura do Projeto
 
 ```
-jarvis_projeto/
+Jarvis-Ia/
 ├── main.py              ← EXECUTE ESTE ARQUIVO
 ├── config.py            ← Edite aqui para customizar
 ├── requirements.txt     ← Instale com pip
