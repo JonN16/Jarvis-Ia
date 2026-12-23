@@ -2,21 +2,22 @@
 
 ## O Que Você Precisa Instalar
 
-### 1️⃣ OLLAMA (OBRIGATÓRIO!)
+### 1️⃣ CHAVE DO GEMINI (GRATUITA)
 
-**O que é?** Inteligência Artificial que roda no seu computador (offline).
+**O que é?** O Gemini, do Google, é a IA que responde quando a fala não é um comando rápido. Ele roda na internet e tem uso gratuito, para maiores de 18 anos.
 
-**Passo a passo:**
+1. Entre em https://aistudio.google.com/apikey com sua conta Google e aceite os termos.
+2. Clique em **Create API key** e copie a chave. Não precisa cadastrar cartão. Sem ativar o faturamento, nada é cobrado.
+3. No menu Iniciar do Windows, procure **"Editar as variáveis de ambiente para sua conta"**. Em "Variáveis de usuário", clique em **Novo**:
+   - Nome: `GEMINI_API_KEY`
+   - Valor: a chave copiada
+4. Feche e abra de novo o terminal.
 
-1. Baixe em: https://ollama.com/
-2. Abra o instalador e siga as instruções
-3. Após instalar, **abra um terminal novo** e execute:
+Não mande a chave para ninguém, nem coloque no código. Também funciona no arquivo `.env`, mas, se a pasta do projeto estiver no OneDrive, o arquivo vai junto para a nuvem.
 
-```bash
-ollama run llama3.2:3b
-```
+**Limite gratuito:** o Google não publica um número fixo. Em outubro de 2026, usuários viram cerca de 500 perguntas por dia e 15 por minuto no `gemini-3.5-flash-lite`, o modelo configurado, e só 20 por dia no `gemini-3.8-flash`. Veja o seu em https://aistudio.google.com/rate-limit. Os comandos rápidos não contam.
 
-**⚠️ IMPORTANTE:** Este terminal deve **FICAR ABERTO** enquanto você usa o Jarvis!
+**Privacidade:** no uso gratuito, o Google usa as conversas para melhorar os produtos dele, e revisores humanos podem ler. [Os termos](https://ai.google.dev/gemini-api/terms) pedem para não enviar informações pessoais ou confidenciais. Por isso, as notas do Obsidian e os comandos rápidos não são enviados. Para enviar também, mude `ENVIAR_DADOS_PESSOAIS` para `True` em `config.py`.
 
 ---
 
@@ -26,7 +27,7 @@ Execute este comando **UMA VEZ** (já fizemos para você):
 
 ```bash
 # Vá para a pasta do projeto
-cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
+cd C:\Users\joaoe\Jarvis-Ia
 
 # Ative o ambiente virtual
 venv\Scripts\activate
@@ -50,16 +51,16 @@ pip install -r requirements.txt --no-cache-dir
 | Item | Mínimo | Recomendado |
 |------|--------|-------------|
 | **RAM** | 4 GB | 8 GB |
-| **Disco** | 5 GB livres | 10 GB livres |
+| **Disco** | 1 GB livre | 2 GB livres |
+| **Internet** | Obrigatória | Obrigatória |
 | **Processador** | Qualquer um | Atual |
-| **GPU** | Não precisa | Nvidia/AMD (opcional) |
 
 ---
 
 ## Checklist Antes de Rodar
 
-- [ ] Ollama instalado?
-- [ ] Terminal do Ollama aberto (`ollama run llama3.2:3b`)?
+- [ ] Python 3.10 ou mais novo?
+- [ ] `GEMINI_API_KEY` configurada?
 - [ ] venv ativado (`venv\Scripts\activate`)?
 - [ ] Dependências instaladas (`pip install -r requirements.txt`)?
 - [ ] Microfone do computador conectado?
@@ -69,22 +70,9 @@ pip install -r requirements.txt --no-cache-dir
 
 ## Como Rodar o Jarvis
 
-### Terminal 1: Ativar Ambiente
-
 ```bash
-cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
+cd C:\Users\joaoe\Jarvis-Ia
 venv\Scripts\activate
-```
-
-### Terminal 2: Rodar Ollama (Deixar aberto!)
-
-```bash
-ollama run llama3.2:3b
-```
-
-### Terminal 3: Rodar Jarvis
-
-```bash
 python main.py
 ```
 
@@ -99,12 +87,11 @@ Jarvis
 ├── SpeechRecognition (Ouve - converte voz em texto)
 ├── openwakeword (Detecta "hey jarvis" no computador)
 ├── customtkinter (Interface - tela bonita)
-├── requests (Comunica com Ollama)
+├── google-genai (Comunica com o Gemini)
 ├── psutil (Info do sistema)
 ├── keyboard (Controla teclado)
 ├── pyautogui (Controla mouse)
-└── Ollama (IA Local)
-    └── llama3.2:3b (Modelo de IA)
+└── Gemini (IA, pela internet)
 ```
 
 ---
@@ -115,9 +102,7 @@ Jarvis
 |-----------|---------|
 | Python + venv | ~500 MB |
 | Dependências | ~300 MB |
-| Ollama | ~2 GB |
-| Modelo llama3.2:3b | ~2 GB |
-| **TOTAL** | **~4.8 GB** |
+| **TOTAL** | **~800 MB** |
 
 ---
 
@@ -138,7 +123,9 @@ Diga "**hey jarvis**" (pronúncia em inglês) ou aperte **F9**, espere ele respo
 
 | Problema | Solução |
 |----------|---------|
-| "Não consegui conectar ao Ollama" | Verifique se `ollama run llama3.2:3b` está rodando |
+| "Falta configurar a chave" | Crie a variável `GEMINI_API_KEY` (passo 1) e abra o terminal de novo |
+| "Atingi o limite de uso" | Espere um minuto. Se continuar, o limite do dia acabou |
+| "Não consegui conectar ao Gemini" | Verifique a internet |
 | "Não entendi o que você disse" | Fale mais devagar e claro |
 | Sem som | Verifique volume do Windows |
 | Sem reconhecimento | Teste microfone nas configurações do Windows |
@@ -152,7 +139,7 @@ Diga "**hey jarvis**" (pronúncia em inglês) ou aperte **F9**, espere ele respo
 - **config.py** - Configurações do Jarvis
 - **requirements.txt** - Lista de dependências
 - **core/** - Cérebro do Jarvis
-- **services/** - Integrações (Ollama, apps)
+- **services/** - Integrações (Gemini, apps)
 - **ui/** - Interface gráfica
 
 ---
@@ -169,8 +156,6 @@ Quando tudo estiver funcionando:
 
 ## 💡 Dicas Importantes
 
-- ✅ Use 3 terminais simultaneamente (venv + Ollama + Jarvis)
-- ✅ Deixe Ollama sempre aberto
 - ✅ Se vir erro de distutils → instale `pip install setuptools`
 - ✅ Se PyAudio falhar → tente `pip install pyaudio==0.2.14`
 - ✅ ESC, fechar a janela ou Ctrl+C no terminal para parar o Jarvis
@@ -181,14 +166,8 @@ Quando tudo estiver funcionando:
 ## 📞 Resumo Rápido
 
 ```bash
-# TERMINAL 1
-cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
+cd C:\Users\joaoe\Jarvis-Ia
 venv\Scripts\activate
-
-# TERMINAL 2
-ollama run llama3.2:3b
-
-# TERMINAL 3
 python main.py
 ```
 

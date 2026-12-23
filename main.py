@@ -1,19 +1,16 @@
-import subprocess
 import threading
-import psutil
 import signal
-import time
 import keyboard
 from core.listener import ouvir, reset_microphone
 from core.actions import executar
 from core.brain import processar_comando, obter_contexto_obsidian
-from services.ollama_service import pensar, adicionar_ao_historico, limpar_historico
+from services.gemini_service import pensar, verificar_gemini, adicionar_ao_historico, limpar_historico
 from services.whatsapp_service import controlar_whatsapp
 from core.voice import falar
 from core.memory import adicionar_historico as salvar_historico_disco
 from services.obsidian_service import buscar_aprendizado
 from core.ativacao import Ativador
-from config import WAKE_WORD
+from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS
 
 
 # ------------------------------------------------------------------
@@ -58,21 +55,6 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
     return None
 
 
-def verificar_ollama():
-    for proc in psutil.process_iter(['name']):
-        if proc.info['name'].lower() == "ollama app.exe":
-            print("[System] Ollama já está em execução.")
-            return True
-    print("[System] Ollama não detectado. Iniciando servidor...")
-    try:
-        subprocess.Popen(["ollama", "serve"], shell=True)
-        time.sleep(3)
-        return True
-    except Exception as e:
-        print(f"[Erro] Falha ao iniciar Ollama: {e}")
-        return False
-
-
 # Janela aberta por main(); None quando o ciclo roda sem ela
 _janela = None
 
@@ -81,6 +63,13 @@ def _mostrar_status(texto):
     print(f"[Status] {texto}")
     if _janela:
         _janela.atualizar_status(texto)
+
+
+def _lembrar_comando(comando, resultado):
+    """Põe um comando rápido na conversa com a IA, se o usuário permitir"""
+    if ENVIAR_DADOS_PESSOAIS:
+        adicionar_ao_historico("user", comando)
+        adicionar_ao_historico("assistant", resultado.get("resposta", ""))
 
 
 def ciclo_de_comando():
@@ -115,8 +104,7 @@ def ciclo_de_comando():
     resultado_pendente = _resolver_estado_pendente(comando)
     if resultado_pendente:
         print("[Info] Estado pendente resolvido.")
-        adicionar_ao_historico("user", comando)
-        adicionar_ao_historico("assistant", resultado_pendente.get("resposta", ""))
+        _lembrar_comando(comando, resultado_pendente)
         executar(resultado_pendente)
         return
 
@@ -139,27 +127,24 @@ def ciclo_de_comando():
                 "tipo":    resultado.get("tipo"),
                 "contato": resultado.get("contato", ""),
             }
-            adicionar_ao_historico("user", comando)
-            adicionar_ao_historico("assistant", resultado.get("resposta", ""))
+            _lembrar_comando(comando, resultado)
             executar({"acao": "falar", "parametro": "",
                       "resposta": resultado.get("resposta", "")})
             print(f"[Aguardando] Estado: {_estado_pendente}")
             return
 
-        adicionar_ao_historico("user", comando)
-        adicionar_ao_historico("assistant", resultado.get("resposta", ""))
+        _lembrar_comando(comando, resultado)
 
     else:
         # ── Passo 2: contexto do Obsidian ─────────────────────────────
-        print("[Info] Buscando contexto no Obsidian...")
-        contexto_obsidian = obter_contexto_obsidian(comando)
+        contexto_obsidian = obter_contexto_obsidian(comando) if ENVIAR_DADOS_PESSOAIS else None
         if contexto_obsidian:
             print("[Info] Contexto encontrado.")
         else:
             print("[Info] Nenhum contexto relevante no Obsidian")
 
-        # ── Passo 3: Ollama ───────────────────────────────────────────
-        print("[Info] Consultando Ollama com contexto...")
+        # ── Passo 3: Gemini ───────────────────────────────────────────
+        print("[Info] Consultando Gemini...")
         resultado = pensar(comando, contexto_obsidian)
 
         # ── Passo 4: complementa com Obsidian se IA não soube ─────────
@@ -192,12 +177,13 @@ def main():
     print("  JARVIS - Professional AI Assistant")
     print("=" * 50)
 
-    if not verificar_ollama():
-        print("[Erro Crítico] Não foi possível conectar ao Ollama.")
-        return
-
+    # Sem o Gemini, os comandos rápidos continuam funcionando
+    problema = verificar_gemini()
     print("\n[Boot] Sistemas prontos.")
-    falar("Sistemas inicializados e Ollama conectado.")
+    if problema:
+        falar(f"Sistemas inicializados, mas só com os comandos rápidos. {problema}")
+    else:
+        falar("Sistemas inicializados e Gemini conectado.")
 
     _encerrar.clear()
     ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status)

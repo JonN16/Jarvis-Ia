@@ -1,0 +1,187 @@
+import json
+
+import httpx2
+from dotenv import load_dotenv
+from google import genai
+from google.genai import errors, types
+
+from config import MODEL_NAME
+
+# A chave fica em GEMINI_API_KEY (variável do Windows ou arquivo .env)
+load_dotenv()
+
+SYSTEM_PROMPT = """
+Você é Jarvis, um assistente de IA pessoal e profissional que conversa por voz.
+
+Ações disponíveis:
+- "falar": apenas responder. Deixe "parametro" vazio
+- "abrir_app": abrir um aplicativo. "parametro" é o nome dele (spotify, discord, chrome, vscode...)
+- "abrir_site": abrir um site no navegador. "parametro" é a URL completa, com https://
+- "encerrar": fechar o próprio Jarvis. Deixe "parametro" vazio
+
+"resposta" é o que será falado em voz alta: uma a três frases em português do Brasil,
+diretas, sem listas, markdown, emojis ou links.
+
+A fala do usuário vem de um reconhecimento de voz e pode ter palavras trocadas.
+Se ele pedir algo que essas ações não fazem, diga que não consegue; não finja que fez.
+Você não tem acesso à internet: se a resposta depender de algo atual, avise.
+A memória do usuário, quando vier junto, só serve se tiver relação com o que ele disse.
+"""
+
+# Formato que a API exige da resposta
+_FORMATO = {
+    "type": "object",
+    "properties": {
+        "acao": {"type": "string", "enum": ["falar", "abrir_app", "abrir_site", "encerrar"]},
+        "parametro": {"type": "string"},
+        "resposta": {"type": "string"},
+    },
+    "required": ["acao", "parametro", "resposta"],
+    "additionalProperties": False,
+}
+
+# ------------------------------------------------------------------
+# Histórico de conversa em memória RAM
+# Formato: [{"role": "user"|"assistant", "content": str}, ...]
+# ------------------------------------------------------------------
+
+_historico: list = []
+_MAX_TURNOS = 10  # mantém os últimos 10 pares (user + assistant)
+
+
+def adicionar_ao_historico(role: str, content: str):
+    """Adiciona uma mensagem ao histórico da sessão"""
+    _historico.append({"role": role, "content": content})
+    max_items = _MAX_TURNOS * 2
+    if len(_historico) > max_items:
+        del _historico[:-max_items]
+
+
+def limpar_historico():
+    """Limpa o histórico — use quando quiser 'esquece tudo' """
+    _historico.clear()
+    print("[Gemini] Histórico de conversa limpo.")
+
+
+def obter_historico() -> list:
+    """Retorna cópia do histórico atual"""
+    return list(_historico)
+
+
+def _data_atual() -> str:
+    """Retorna data e hora atual formatada para injetar no contexto"""
+    from datetime import datetime
+    agora = datetime.now()
+    dias = ["segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo"]
+    meses = ["janeiro","fevereiro","março","abril","maio","junho",
+             "julho","agosto","setembro","outubro","novembro","dezembro"]
+    dia_semana = dias[agora.weekday()]
+    return (f"{dia_semana}, {agora.day} de {meses[agora.month-1]} de {agora.year}, "
+            f"{agora.strftime('%H:%M')}")
+
+
+def _montar_mensagens(comando: str, contexto_obsidian: str = None) -> list:
+    """Histórico da conversa seguido do comando atual, com data e memória"""
+    mensagens = [m for m in _historico if (m["content"] or "").strip()]
+    # A conversa enviada precisa começar pelo usuário
+    while mensagens and mensagens[0]["role"] != "user":
+        mensagens.pop(0)
+
+    # Data e hora atual — sempre presente para o modelo não inventar
+    partes = [f"[Data e hora atual: {_data_atual()}]"]
+    if contexto_obsidian:
+        partes.append(f"[Memória do usuário]\n{contexto_obsidian}\n---")
+    partes.append(comando)
+
+    return [
+        types.Content(role="user" if papel == "user" else "model", parts=[types.Part(text=texto)])
+        for papel, texto in [(m["role"], m["content"]) for m in mensagens]
+        + [("user", "\n".join(partes))]
+    ]
+
+
+_cliente = None
+
+
+def _obter_cliente() -> genai.Client:
+    global _cliente
+    if _cliente is None:
+        # Numa conversa por voz, é melhor avisar do erro do que esperar muito
+        _cliente = genai.Client(http_options=types.HttpOptions(
+            timeout=20_000,  # milissegundos
+            retry_options=types.HttpRetryOptions(
+                attempts=2, http_status_codes=[500, 502, 503, 504]),
+        ))
+    return _cliente
+
+
+def _explicar_erro(erro: Exception) -> str:
+    """Frase falada para cada tipo de falha; o detalhe vai para o terminal"""
+    print(f"[Gemini] Erro: {erro}")
+
+    if isinstance(erro, errors.APIError):
+        # Chave inválida chega como erro 400, e não 401
+        if erro.code in (401, 403) or "api key" in str(erro).lower():
+            return "A chave do Gemini foi recusada. Confira se ela foi copiada inteira."
+        if erro.code == 404:
+            return "O modelo do Gemini definido na configuração não foi encontrado."
+        if erro.code == 429:
+            return "Atingi o limite de uso do Gemini. Espere um minuto. Se continuar, só amanhã."
+        if erro.code >= 500:
+            return "O Gemini está fora do ar no momento. Tente de novo daqui a pouco."
+        return "O Gemini recusou o pedido. Veja o detalhe no terminal."
+    if isinstance(erro, httpx2.TimeoutException):
+        return "O Gemini demorou demais para responder. Tente de novo."
+    if isinstance(erro, httpx2.TransportError):
+        return "Não consegui conectar ao Gemini. Verifique sua internet."
+    if "No API key" in str(erro):
+        return "Falta configurar a chave do Gemini."
+    return "Tive um problema ao processar seu comando."
+
+
+def verificar_gemini() -> str | None:
+    """Testa chave, modelo e internet sem gastar perguntas. Retorna o problema, ou None"""
+    try:
+        _obter_cliente().models.get(model=MODEL_NAME)
+        return None
+    except Exception as e:
+        return _explicar_erro(e)
+
+
+def _falar(resposta: str) -> dict:
+    return {"acao": "falar", "parametro": "", "resposta": resposta}
+
+
+def pensar(comando: str, contexto_obsidian: str = None) -> dict:
+    """
+    Envia o comando ao Gemini com o histórico da conversa.
+
+    Args:
+        comando:           O que o usuário disse agora
+        contexto_obsidian: Memória do Obsidian (opcional)
+    """
+    try:
+        resposta = _obter_cliente().models.generate_content(
+            model=MODEL_NAME,
+            contents=_montar_mensagens(comando, contexto_obsidian),
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                response_mime_type="application/json",
+                response_json_schema=_FORMATO,
+                max_output_tokens=4000,
+            ),
+        )
+        candidato = resposta.candidates[0] if resposta.candidates else None
+        motivo = candidato.finish_reason if candidato else None
+        if motivo != types.FinishReason.STOP:
+            print(f"[Gemini] Sem resposta completa: {motivo or resposta.prompt_feedback}")
+            return _falar("O Gemini não respondeu a essa pergunta. Tente perguntar de outro jeito.")
+
+        resultado = json.loads(resposta.text)
+        resultado = {campo: resultado[campo] for campo in _FORMATO["required"]}
+    except Exception as e:
+        return _falar(_explicar_erro(e))
+
+    adicionar_ao_historico("user", comando)
+    adicionar_ao_historico("assistant", resultado["resposta"])
+    return resultado

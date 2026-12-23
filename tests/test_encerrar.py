@@ -1,7 +1,7 @@
 """
 Testes do encerramento do Jarvis com serviços simulados.
 
-Rodam em qualquer sistema, sem microfone, voz, teclado ou Ollama:
+Rodam em qualquer sistema, sem microfone, voz, teclado ou Gemini:
     python -m unittest discover tests
 """
 
@@ -21,7 +21,7 @@ _SIMULADOS = [
     "config", "services.app_finder", "services.spotify_service",
     "services.obsidian_service", "services.system_service",
     "services.windows_service", "services.whatsapp_service",
-    "services.ollama_service", "ui.interface", "core.wake_word",
+    "services.gemini_service", "ui.interface", "core.wake_word",
 ]
 _REAIS = ["main", "core.actions", "core.ativacao", "core.brain", "core.listener", "core.voice", "core.memory"]
 
@@ -73,8 +73,8 @@ class TesteEncerrar(unittest.TestCase):
         self.teclas = {}
         self.mocks["keyboard"].add_hotkey.side_effect = self.teclas.__setitem__
 
-        for alvo in ("salvar_historico_disco", "verificar_ollama"):
-            p = patch.object(self.main, alvo, return_value=True)
+        for alvo in ("salvar_historico_disco", "verificar_gemini"):
+            p = patch.object(self.main, alvo, return_value=None)
             p.start()
             self.addCleanup(p.stop)
         # Aqui main() roda fora da thread principal, onde signal não funciona
@@ -122,11 +122,34 @@ class TesteEncerrar(unittest.TestCase):
 
     def test_encerrar_decidido_pela_ia_fecha(self):
         app = self._iniciar()
-        self.mocks["services.ollama_service"].pensar.return_value = {
+        self.mocks["services.gemini_service"].pensar.return_value = {
             "acao": "encerrar", "parametro": "", "resposta": "Certo."}
         with patch.object(self.main, "obter_contexto_obsidian", return_value=""):
             self._dizer("vamos parar por hoje")
         self._confirmar_encerrado(app)
+
+    def _perguntar(self, enviar):
+        ia = self.mocks["services.gemini_service"]
+        ia.pensar.return_value = {"acao": "falar", "parametro": "", "resposta": "Certo."}
+        with patch.object(self.main, "ENVIAR_DADOS_PESSOAIS", enviar), \
+             patch.object(self.main, "obter_contexto_obsidian", return_value="nota pessoal"), \
+             patch.object(self.main, "falar"), patch.object(self.main, "executar"), \
+             patch.object(self.main, "ouvir", side_effect=["pergunta qualquer", "comando"]), \
+             patch.object(self.main, "processar_comando", side_effect=[
+                 None, {"acao": "falar", "parametro": "", "resposta": "ok"}]):
+            self.main.ciclo_de_comando()
+            self.main.ciclo_de_comando()
+        return ia
+
+    def test_dados_pessoais_nao_vao_para_a_ia(self):
+        ia = self._perguntar(False)
+        ia.pensar.assert_called_once_with("pergunta qualquer", None)
+        ia.adicionar_ao_historico.assert_not_called()
+
+    def test_dados_pessoais_vao_se_o_usuario_permitir(self):
+        ia = self._perguntar(True)
+        ia.pensar.assert_called_once_with("pergunta qualquer", "nota pessoal")
+        ia.adicionar_ao_historico.assert_any_call("user", "comando")
 
     def test_fechar_a_janela_encerra(self):
         app = self._iniciar()

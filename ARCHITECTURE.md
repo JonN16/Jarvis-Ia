@@ -41,8 +41,8 @@
                │          │
                │          ▼
                │   ┌──────────────────────┐
-               │   │services/ollama_service
-               │   │   (Ollama LLM)       │
+               │   │services/gemini_service
+               │   │   (Gemini, na nuvem) │
                │   │                      │
                │   │ - Envia prompt       │
                │   │ - Aguarda resposta   │
@@ -93,7 +93,7 @@ def ciclo_de_comando():
     comando = ouvir()                      # listener.py
     resultado = processar_comando(comando) # brain.py
     if not resultado:
-        resultado = pensar(comando)        # ollama_service.py
+        resultado = pensar(comando)        # gemini_service.py
     executar(resultado)                    # actions.py
 ```
 
@@ -140,7 +140,7 @@ def falar(texto):
 def processar_comando(comando):
     # Retorna ação se for comando rápido
     # Se não for reconhecido, retorna None
-    # → main.py envia para Ollama
+    # → main.py envia para o Gemini
 ```
 
 **Vantagem:** Instantâneo, sem latência, sem servidor
@@ -171,19 +171,18 @@ def executar(resultado):
 
 ### 🔌 services/ (Integrações)
 
-#### `ollama_service.py` - IA LOCAL
-**Responsabilidade:** Comunicar com Ollama
+#### `gemini_service.py` - CONVERSA COM O GEMINI
+**Responsabilidade:** Consultar a API do Google
 
 ```python
 def pensar(comando):
-    # 1. Monta prompt JSON
-    # 2. Envia para Ollama (localhost:11434)
-    # 3. Recebe resposta
-    # 4. Parse JSON
-    # 5. Retorna ação estruturada
+    # 1. Junta histórico e data (e memória do Obsidian, se permitido)
+    # 2. Envia para a API do Gemini
+    # 3. Recebe um JSON no formato exigido (acao, parametro, resposta)
+    # 4. Se algo falhar, retorna uma frase que explica o motivo
 ```
 
-**Requisitos:** Ollama rodando em terminal separado
+**Requisitos:** internet e `GEMINI_API_KEY`. Sem eles, os comandos rápidos continuam funcionando.
 
 #### `app_finder.py` - FINDER DE APPS
 **Responsabilidade:** Localizar e abrir aplicativos
@@ -232,8 +231,8 @@ class JarvisInterface:
 Todos os valores customizáveis em um único lugar:
 
 ```python
-OLLAMA_URL = "http://localhost:11434/api/generate"
-MODEL_NAME = "llama3.2:3b"
+MODEL_NAME = "gemini-3.5-flash-lite"
+ENVIAR_DADOS_PESSOAIS = False
 VOICE_RATE = 190
 WAKE_WORD = "hey jarvis"
 WAKE_WORD_SENSIBILIDADE = 0.5
@@ -269,9 +268,9 @@ Usuário: "hey jarvis" → "qual é sua cor favorita?"
               ↓
         brain.py não reconhece → None
               ↓
-        ollama_service.py conecta (localhost:11434)
+        gemini_service.py conecta à API
               ↓
-        Ollama processa com llama3.2:3b
+        Gemini processa
               ↓
         Retorna: {acao: "falar", resposta: "..."}
               ↓
@@ -285,9 +284,9 @@ Usuário: "hey jarvis" → "qual é sua cor favorita?"
 ### Cenário 3: Erro de Conexão
 
 ```
-ollama_service.py tenta conectar
+gemini_service.py tenta conectar
               ↓
-        ConnectionError capturado
+        Erro da API capturado
               ↓
         Retorna resposta de erro
               ↓
@@ -339,24 +338,16 @@ Overhead:
 - Com IA: Rede + processamento + parse JSON
 ```
 
-### Por que usar Ollama em vez de API Online?
+### Por que usar a API do Gemini em vez de IA local?
 ```
 Vantagens:
-- ✅ Offline (sem internet)
-- ✅ Privacidade (roda local)
-- ✅ Sem custo API
-- ✅ Rápido (GPU se tiver)
-- ❌ Requer Ollama rodando
-- ❌ Mais lento que APIs
-```
-
-### Por que JSON para comunicação Ollama?
-```
-Razões:
-- Estruturado
-- Fácil de parse
-- Padrão de API
-- Extensível
+- ✅ Respostas melhores que as de um modelo pequeno local
+- ✅ Nada pesado para instalar ou manter aberto
+- ✅ Uso gratuito
+- ✅ A API responde no formato JSON pedido
+- ❌ Requer internet e uma chave
+- ❌ Limite de perguntas por dia
+- ❌ O Google pode ler e usar o texto da conversa
 ```
 
 ---
@@ -401,10 +392,10 @@ texto = ouvir()
 print(texto)
 ```
 
-### Teste de Ollama
+### Teste do Gemini
 ```python
-# Testar conexão com Ollama
-from services.ollama_service import pensar
+# Testar conexão com o Gemini
+from services.gemini_service import pensar
 resultado = pensar("qual é 2+2?")
 print(resultado)
 ```
@@ -433,7 +424,7 @@ Todos os prints vão para console com [tags]:
 
 ### Testar Offline
 ```python
-# Mock Ollama response
+# Simula uma resposta do Gemini
 resultado = {
     "acao": "falar",
     "parametro": "",
