@@ -1,184 +1,48 @@
-# 🎵 Configuração do Spotify - Integração Profissional
+# 🎵 Conectar o Spotify
 
-## Visão Geral
+O Jarvis usa a API oficial do Spotify, então a música começa sem a tela do Spotify aparecer. Você precisa de:
 
-O Jarvis agora possui integração profissional com o Spotify usando a API oficial via biblioteca **Spotipy**. Isso permite controle total:
-- ✅ Tocar músicas específicas
-- ✅ Pausar/retomar reprodução
-- ✅ Pular músicas
-- ✅ Controlar volume
-- ✅ Adicionar à fila
-- ✅ Ver música atual
+- **conta Premium**, que [o Spotify exige para usar a API](https://developer.spotify.com/documentation/web-api/concepts/apps)
+- o **aplicativo do Spotify** instalado neste computador e com a sua conta. É dele que sai o som. Se estiver fechado, o Jarvis abre minimizado
 
-## 📋 Pré-requisitos
+## Conectar (uma única vez)
 
-1. **Conta Spotify** (gratuita ou premium)
-2. **Criar um App no Spotify Developer Dashboard**
+1. Entre em https://developer.spotify.com/dashboard com a sua conta Premium e clique em **Create app**.
+2. Preencha:
+   - **App name:** `Jarvis`
+   - **App description:** `Meu assistente`
+   - **Redirect URI:** `http://127.0.0.1:8888/callback` e clique em **Add**, se o botão aparecer
+   - Se ele perguntar qual API você vai usar, marque **Web API**
+3. Aceite os termos e clique em **Save**.
+4. Copie o **Client ID** que aparece na página do app. O *Client secret* não é usado: não copie nem mostre para ninguém.
+5. No PowerShell, na pasta do projeto, rode o comando abaixo e cole o Client ID quando ele pedir:
+   ```
+   venv\Scripts\python.exe conectar_spotify.py
+   ```
+6. O navegador abre. Clique em **Aceitar** (ou *Agree*).
 
-## 🚀 Passo a Passo
+A autorização fica no arquivo `.spotify_cache` e o Client ID no `.env`, só neste computador. Os dois ficam fora do GitHub.
 
-### 1. Criar App no Spotify Developer
+## O que dizer
 
-1. Acesse: https://developer.spotify.com/dashboard
-2. Faça login com sua conta Spotify
-3. Clique em **"Create App"** ou **"Crear una aplicación"**
-4. Preencha os dados:
-   - **App name**: `Jarvis AI Assistant`
-   - **App description**: `Assistente de voz com controle do Spotify`
-   - **What are you building?**: Selecione qualquer opção
-   - **Redirect URI**: `http://localhost:8888/callback`
-   - **Website**: (deixe em branco)
-5. Marque a caixa de termos e clique em **"Save"**
+| Você diz | O que acontece |
+|----------|----------------|
+| "tocar Metallica" | Toca o artista |
+| "tocar Evidências" | Toca a música e segue pelo álbum |
+| "colocar música no Spotify" | Continua a última música, ou toca as curtidas |
+| "tocar minhas curtidas no Spotify" | Embaralha as curtidas |
+| "tocar playlist treino no Spotify" | Procura nas suas playlists e depois no Spotify |
+| "pausar o Spotify", "próxima música no Spotify" | Pausa ou troca de música |
+| "volume do Spotify em 40" | Muda só o volume do Spotify |
+| "adicionar na fila do Spotify a música Evidências" | Põe na fila |
+| "o que está tocando no Spotify" | Diz o nome da música |
 
-### 2. Obter Credenciais
+## Se algo der errado
 
-1. Na página do seu app, clique em **"Settings"**
-2. Copie as seguintes informações:
-   - **Client ID**
-   - **Client Secret** (clique em "Show client secret")
+| O Jarvis diz | O que fazer |
+|--------------|-------------|
+| "Ainda não está conectada" ou "A autorização venceu" | Rode `conectar_spotify.py` de novo |
+| "Está aberto, mas não respondeu" | Abra o Spotify e confira se ele está com a sua conta |
+| "O Spotify não permitiu" | Confira se a conta é Premium e é a mesma que criou o app |
 
-### 3. Configurar Arquivo .env
-
-1. Abra o arquivo `.env` na pasta do projeto
-2. Substitua os valores:
-
-```env
-# Antes:
-SPOTIFY_CLIENT_ID=seu_client_id_aqui
-SPOTIFY_CLIENT_SECRET=seu_client_secret_aqui
-
-# Depois (exemplo):
-SPOTIFY_CLIENT_ID=abc123def456ghi789
-SPOTIFY_CLIENT_SECRET=xyz987uvw654rst321
-```
-
-### 4. Instalar Dependências
-
-```bash
-# Ative o ambiente virtual
-venv\Scripts\activate
-
-# Instale as novas dependências
-pip install spotipy python-dotenv
-```
-
-### 5. Autenticação Inicial (Uma Única Vez)
-
-Execute este comando no terminal:
-
-```bash
-python -c "from services.spotify_service import get_spotify_service; get_spotify_service()"
-```
-
-**O que vai acontecer:**
-1. O terminal mostrará uma URL
-2. Copie e cole no navegador
-3. Faça login no Spotify (se necessário)
-4. Autorize o aplicativo
-5. Você será redirecionado para `http://localhost:8888/callback?code=...`
-6. Copie toda a URL e cole no terminal
-7. Pressione Enter
-
-**Pronto!** O token será salvo em `.spotify_cache` e reutilizado automaticamente.
-
-## 🎤 Comandos de Voz Disponíveis
-
-### Tocar Músicas
-```
-"spotify tocar música crônicas de um babaca"
-"spotify tocar quarta cadeira"
-"spotify colocar música angra"
-```
-
-### Controles de Reprodução
-```
-"spotify pausar"
-"spotify retomar"
-"spotify próxima música"
-"spotify música anterior"
-```
-
-### Volume
-```
-"spotify volume 50"
-"spotify volume 80"
-```
-
-### Fila
-```
-"spotify adicionar à fila next track"
-"spotify colocar na fila metallica"
-```
-
-### Informações
-```
-"spotify música atual"
-"spotify o que está tocando"
-```
-
-## 🔧 Solução de Problemas
-
-### Erro: "Spotify não conectado"
-- Verifique se as credenciais no `.env` estão corretas
-- Execute a autenticação inicial novamente
-
-### Erro: "Nenhuma música encontrada"
-- Tente usar nomes mais específicos
-- Use nome do artista + música (ex: "matuê máquina do tempo")
-
-### Erro: "No active device found"
-- Abra o aplicativo do Spotify no computador
-- Comece a reproduzir algo manualmente primeiro
-
-### Erro: "403 - Restriction violated" ou "Conta gratuita"
-⚠️ **Limitação do Spotify Gratuito**: A API do Spotify tem restrições para contas gratuitas.
-- **O que funciona**: Buscar músicas, tocar músicas específicas, ver música atual
-- **O que NÃO funciona**: Pausar, pular, voltar, controlar volume via API
-
-**Solução para contas gratuitas**: Use os comandos de mídia gerais (sem "spotify"):
-```
-"pausar música"      # Pausa qualquer player
-"próxima música"     # Pula para próxima
-"música anterior"    # Volta para anterior
-"dar play"           # Retoma reprodução
-```
-
-### Token expirado
-- O token é renovado automaticamente
-- Se persistir, delete o arquivo `.spotify_cache` e reautentique
-
-## 📁 Arquivos Criados
-
-- `.env` - Credenciais (NÃO compartilhe!)
-- `.spotify_cache` - Token cache (automático)
-- `services/spotify_service.py` - Serviço atualizado
-- `SPOTIFY_SETUP.md` - Este guia
-
-## 🔒 Segurança
-
-- **NUNCA** compartilhe seu arquivo `.env`
-- As credenciais ficam salvas localmente
-- O token é armazenado em `.spotify_cache`
-- O Jarvis só tem acesso às permissões que você autorizou
-
-## 🎯 Próximos Passos
-
-Agora que o Spotify está configurado, você pode:
-
-1. **Testar os comandos** - Use os exemplos acima
-2. **Personalizar** - Edite `core/brain.py` para adicionar mais comandos
-3. **Integrar com IA** - O Gemini também pode controlar o Spotify
-4. **Criar playlists** - Use a fila para organizar músicas
-
-## 💡 Dicas
-
-- Músicas em português funcionam melhor com nomes completos
-- Para artistas internacionais, use o nome em inglês
-- O volume vai de 0 a 100
-- Você pode pedir para "adicionar à fila" sem pausar a música atual
-
----
-
-**Dúvidas?** Consulte a documentação oficial do [Spotipy](https://spotipy.readthedocs.io/) ou do [Spotify Web API](https://developer.spotify.com/documentation/web-api/).
-
-**Aproveite sua experiência musical com o Jarvis! 🎵**
+Se o navegador mostrar **INVALID_CLIENT** ou **redirect_uri**, o Redirect URI cadastrado no painel está diferente de `http://127.0.0.1:8888/callback`. `localhost` não funciona.

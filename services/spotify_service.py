@@ -1,419 +1,344 @@
 """
-Spotify Service - Integração profissional com Spotify via Spotipy
-Controle total: play, pause, próximo, anterior, busca, volume
+Spotify Service - Controla o Spotify pela API oficial, sem mostrar a janela.
+
+Exige conta Premium e a conexão feita uma vez com conectar_spotify.py. A música
+sai pelo aplicativo do Spotify, que é aberto minimizado se estiver fechado.
 """
 
 import os
+import random
+import re
 import time
+import unicodedata
+from difflib import SequenceMatcher
+from pathlib import Path
+
+import requests
 import spotipy
-from spotipy.oauth2 import SpotifyOAuth
 from dotenv import load_dotenv
-from services.app_finder import abrir_app
+from spotipy.cache_handler import CacheFileHandler
+from spotipy.oauth2 import SpotifyOauthError, SpotifyPKCE
 
-# Carrega variáveis de ambiente
-load_dotenv()
+from services.spotify_janela import abrir_minimizado, esta_aberto
 
-# Cache file para token do Spotify
-CACHE_PATH = ".spotify_cache"
+_PASTA = Path(__file__).resolve().parent.parent
+ARQUIVO_ENV = _PASTA / ".env"
+_ARQUIVO_TOKEN = _PASTA / ".spotify_cache"
 
-# Escopos necessários
-SCOPE = (
-    "streaming "
-    "user-read-email "
-    "user-read-private "
-    "user-read-playback-state "
-    "user-modify-playback-state "
-    "user-read-currently-playing "
-    "user-library-read "
-    "user-library-modify "
-    "user-top-read "
-    "playlist-read-private "
-    "playlist-modify-public "
-    "playlist-modify-private"
-)
+# Precisa ser igual ao cadastrado no painel do Spotify
+REDIRECT_URI = "http://127.0.0.1:8888/callback"
+_PERMISSOES = ("user-read-playback-state user-modify-playback-state "
+               "user-library-read playlist-read-private")
+
+# Tempos em segundos
+_ESPERA_ABRIR = 25
+_ESPERA_JA_ABERTO = 5
+_INTERVALO = 1
+
+load_dotenv(ARQUIVO_ENV)
 
 
-class SpotifyService:
-    """Classe para controle profissional do Spotify via API"""
-
-    def __init__(self):
-        self.sp = None
-        self.device_id = None
-        self._connect()
-
-    def _connect(self):
-        """Conecta ao Spotify usando OAuth"""
-        try:
-            client_id = os.getenv("SPOTIFY_CLIENT_ID")
-            client_secret = os.getenv("SPOTIFY_CLIENT_SECRET")
-            redirect_uri = os.getenv("SPOTIFY_REDIRECT_URI", "http://localhost:8888/callback")
-
-            if not client_id or client_id == "seu_client_id_aqui":
-                print("[Spotify] ⚠️  Credenciais não configuradas. Execute o setup primeiro.")
-                return False
-
-            self.sp = spotipy.Spotify(
-                auth_manager=SpotifyOAuth(
-                    client_id=client_id,
-                    client_secret=client_secret,
-                    redirect_uri=redirect_uri,
-                    scope=SCOPE,
-                    cache_path=CACHE_PATH,
-                    open_browser=False,
-                )
-            )
-
-            self.sp.current_user()
-            print("[Spotify] ✅ Conectado com sucesso!")
-            return True
-
-        except Exception as e:
-            print(f"[Spotify] ❌ Erro ao conectar: {e}")
-            return False
-
-    # ------------------------------------------------------------------
-    # Gerenciamento de dispositivo
-    # ------------------------------------------------------------------
-
-    def get_device_id(self):
-        """Obtém o ID do dispositivo ativo (ou primeiro disponível)"""
-        if not self.sp:
-            return None
-
-        try:
-            devices = self.sp.devices().get("devices", [])
-            for device in devices:
-                if device.get("is_active"):
-                    self.device_id = device["id"]
-                    return self.device_id
-            if devices:
-                self.device_id = devices[0]["id"]
-                return self.device_id
-        except Exception as e:
-            print(f"[Spotify] Erro ao obter dispositivo: {e}")
-
-        return None
-
-    def _ativar_dispositivo(self):
-        """
-        Força o Spotify a reconhecer este computador como dispositivo ativo.
-        Resolve o erro 404 quando o app está aberto mas sem sessão de reprodução.
-
-        Retorna o device_id ativo ou None.
-        """
-        if not self.sp:
-            return None
-
-        try:
-            devices = self.sp.devices().get("devices", [])
-            if not devices:
-                print("[Spotify] ⚠️  Nenhum dispositivo encontrado.")
-                return None
-
-            # Prefere o dispositivo já marcado como ativo
-            device_id = next(
-                (d["id"] for d in devices if d.get("is_active")),
-                devices[0]["id"],
-            )
-
-            # Transfere a reprodução para esse dispositivo sem forçar play.
-            # Isso "acorda" o contexto de reprodução na API sem iniciar música.
-            self.sp.transfer_playback(device_id=device_id, force_play=False)
-            self.device_id = device_id
-            print(f"[Spotify] 🔌 Dispositivo ativado: {devices[0].get('name', device_id)}")
-            time.sleep(1)  # Aguarda o handshake com o servidor
-            return device_id
-
-        except Exception as e:
-            print(f"[Spotify] Erro ao ativar dispositivo: {e}")
-            return None
-
-    def _wake_up_spotify(self):
-        """
-        Sequência completa de "wake-up":
-        1. Abre o Spotify se necessário
-        2. Tenta ativar o dispositivo via API
-        3. Se falhar, simula tecla de mídia como fallback
-        """
-        # Passo 1: garante que o app está aberto
-        abrir_app("spotify")
-        time.sleep(3)  # Aguarda o app carregar completamente
-
-        # Passo 2: tenta ativar via API
-        device_id = self._ativar_dispositivo()
-        if device_id:
-            return device_id
-
-        # Passo 3: fallback — simula tecla Play/Pause do teclado multimídia
-        print("[Spotify] 🎹 Fallback: simulando tecla de mídia para ativar sessão...")
-        try:
-            import keyboard
-            keyboard.send("play/pause")
-            time.sleep(2)
-            device_id = self._ativar_dispositivo()  # Tenta de novo após o tranco
-        except ImportError:
-            print("[Spotify] ⚠️  Biblioteca 'keyboard' não instalada. Fallback indisponível.")
-        except Exception as e:
-            print(f"[Spotify] Fallback falhou: {e}")
-
-        return device_id
-
-    # ------------------------------------------------------------------
-    # Controles de reprodução
-    # ------------------------------------------------------------------
-
-    def play_music(self, query):
-        """
-        Busca e toca uma música específica.
-        Ativa o dispositivo automaticamente caso o Spotify esteja em modo de espera.
-        """
-        if not self.sp:
-            return False, "Spotify não conectado. Configure credenciais no .env e execute autenticação."
-
-        try:
-            # Garante que há uma sessão ativa antes de qualquer comando
-            device_id = self._wake_up_spotify()
-
-            # Busca a música
-            print(f"[Spotify] Buscando: '{query}'")
-            results = self.sp.search(q=query, type="track", limit=1)
-
-            if not results["tracks"]["items"]:
-                return False, f"Nenhuma música encontrada para '{query}'. Tente outro nome."
-
-            track = results["tracks"]["items"][0]
-            track_name = track["name"]
-            artist_name = track["artists"][0]["name"]
-            track_uri = track["uri"]
-
-            # Toca a música, passando o device_id explicitamente para evitar 404
-            try:
-                self.sp.start_playback(device_id=device_id, uris=[track_uri])
-            except TypeError:
-                self.sp.start_playback(device_id=device_id, uri=track_uri)
-
-            return True, f"Tocando '{track_name}' de {artist_name}"
-
-        except spotipy.SpotifyException as e:
-            if e.http_status == 401:
-                return False, "Token do Spotify expirado. Reautentique o aplicativo."
-            elif e.http_status == 403:
-                return False, "Permissão negada. Verifique se o Spotify Premium está ativo."
-            elif e.http_status == 404:
-                return (
-                    False,
-                    "Senhor, o Spotify está em modo de espera profundo. "
-                    "Por favor, inicie uma música manualmente uma vez para que eu possa assumir o controle dos sistemas de áudio.",
-                )
-            else:
-                return False, f"Erro do Spotify ({e.http_status}): {e.msg}"
-        except Exception as e:
-            return False, f"Erro ao tocar música: {type(e).__name__}: {e}"
-
-    def pause(self):
-        """Pausa a reprodução. Fallback automático para tecla de mídia em conta Free."""
-        if not self.sp:
-            return False, "Spotify não conectado"
-        try:
-            self.sp.pause_playback()
-            return True, "Reprodução pausada"
-        except spotipy.SpotifyException as e:
-            if e.http_status in (403, 404):
-                # Conta Free ou sessão inativa — usa tecla de mídia como fallback
-                return self._fallback_media_key("playpause", "Reprodução pausada")
-            return False, f"Erro ao pausar: {e}"
-        except Exception as e:
-            return False, f"Erro ao pausar: {e}"
-
-    def _fallback_media_key(self, tecla: str, mensagem_sucesso: str) -> tuple:
-        """Fallback via tecla de mídia do teclado quando a API não permite"""
-        try:
-            import pyautogui
-            pyautogui.press(tecla)
-            return True, mensagem_sucesso
-        except Exception as e:
-            return False, f"Fallback de tecla falhou: {e}"
-
-    def resume(self):
-        """Retoma a reprodução. Fallback automático para tecla de mídia em conta Free."""
-        if not self.sp:
-            return False, "Spotify não conectado"
-        try:
-            device_id = self.get_device_id()
-            self.sp.start_playback(device_id=device_id)
-            return True, "Reprodução retomada"
-        except spotipy.SpotifyException as e:
-            if e.http_status == 404:
-                device_id = self._wake_up_spotify()
-                try:
-                    self.sp.start_playback(device_id=device_id)
-                    return True, "Reprodução retomada"
-                except Exception:
-                    pass
-            if e.http_status in (403, 404):
-                return self._fallback_media_key("playpause", "Reprodução retomada")
-            return False, f"Erro ao retomar: {e}"
-        except Exception as e:
-            return False, f"Erro ao retomar: {e}"
-
-    def next_track(self):
-        """Pula para próxima música"""
-        if not self.sp:
-            return False, "Spotify não conectado"
-        try:
-            self.sp.next_track()
-            return True, "Próxima música"
-        except spotipy.SpotifyException as e:
-            if e.http_status in (403, 404):
-                return self._fallback_media_key("nexttrack", "Próxima música")
-            return False, f"Erro ao pular: {e}"
-        except Exception as e:
-            return False, f"Erro ao pular: {e}"
-
-    def previous_track(self):
-        """Volta para música anterior"""
-        if not self.sp:
-            return False, "Spotify não conectado"
-        try:
-            self.sp.previous_track()
-            return True, "Música anterior"
-        except spotipy.SpotifyException as e:
-            if e.http_status in (403, 404):
-                return self._fallback_media_key("prevtrack", "Música anterior")
-            return False, f"Erro ao voltar: {e}"
-        except Exception as e:
-            return False, f"Erro ao voltar: {e}"
-
-    def set_volume(self, volume_percent):
-        """Define o volume (0–100)"""
-        if not self.sp:
-            return False, "Spotify não conectado"
-        try:
-            volume = max(0, min(100, volume_percent))
-            self.sp.volume(volume)
-            return True, f"Volume definido para {volume}%"
-        except Exception as e:
-            return False, f"Erro ao ajustar volume: {e}"
-
-    def play_liked_songs(self, shuffle: bool = True) -> tuple:
-        """Toca as músicas curtidas do usuário"""
-        if not self.sp:
-            return False, "Spotify não conectado"
-        try:
-            device_id = self._wake_up_spotify()
-
-            # Pega as músicas curtidas (até 50)
-            results = self.sp.current_user_saved_tracks(limit=50)
-            items = results.get("items", [])
-            if not items:
-                return False, "Nenhuma música curtida encontrada"
-
-            uris = [item["track"]["uri"] for item in items if item.get("track")]
-
-            if shuffle:
-                import random
-                random.shuffle(uris)
-
-            self.sp.start_playback(device_id=device_id, uris=uris)
-            return True, f"Tocando suas músicas curtidas ({len(uris)} músicas)"
-
-        except spotipy.SpotifyException as e:
-            if e.http_status == 403:
-                return False, "Permissão negada. Verifique se o Spotify Premium está ativo."
-            return False, f"Erro do Spotify: {e.msg}"
-        except Exception as e:
-            return False, f"Erro ao tocar músicas curtidas: {e}"
-
-    def play_playlist(self, nome: str) -> tuple:
-        """Busca e toca uma playlist pelo nome"""
-        if not self.sp:
-            return False, "Spotify não conectado"
-        try:
-            device_id = self._wake_up_spotify()
-
-            # Primeiro tenta nas playlists do próprio usuário
-            playlists = self.sp.current_user_playlists(limit=50)
-            nome_lower = nome.lower()
-
-            playlist_uri = None
-            playlist_nome = None
-
-            for pl in playlists.get("items", []):
-                if pl and nome_lower in pl["name"].lower():
-                    playlist_uri = pl["uri"]
-                    playlist_nome = pl["name"]
-                    break
-
-            # Se não achou, busca no catálogo geral
-            if not playlist_uri:
-                results = self.sp.search(q=nome, type="playlist", limit=5)
-                items = results.get("playlists", {}).get("items", [])
-                if items:
-                    playlist_uri = items[0]["uri"]
-                    playlist_nome = items[0]["name"]
-
-            if not playlist_uri:
-                return False, f"Nenhuma playlist encontrada para '{nome}'"
-
-            self.sp.start_playback(device_id=device_id, context_uri=playlist_uri)
-            return True, f"Tocando playlist '{playlist_nome}'"
-
-        except spotipy.SpotifyException as e:
-            if e.http_status == 403:
-                return False, "Spotify Premium necessário para tocar playlists."
-            return False, f"Erro do Spotify: {e.msg}"
-        except Exception as e:
-            return False, f"Erro ao tocar playlist: {e}"
-
-    def get_current_track(self):
-        """Obtém informações da música atual"""
-        if not self.sp:
-            return None, "Spotify não conectado"
-        try:
-            current = self.sp.currently_playing()
-            if current and current.get("item"):
-                track = current["item"]
-                return {
-                    "name": track["name"],
-                    "artist": track["artists"][0]["name"],
-                    "album": track["album"]["name"],
-                    "progress": current.get("progress_ms", 0),
-                    "duration": track.get("duration_ms", 0),
-                    "is_playing": current.get("is_playing", False),
-                }, "Música atual obtida"
-            return None, "Nenhuma música tocando"
-        except Exception as e:
-            return None, f"Erro ao obter música: {e}"
-
-    def add_to_queue(self, query):
-        """Adiciona música à fila"""
-        if not self.sp:
-            return False, "Spotify não conectado"
-        try:
-            results = self.sp.search(q=query, type="track", limit=1)
-            if not results["tracks"]["items"]:
-                return False, f"Nenhuma música encontrada para '{query}'"
-
-            track = results["tracks"]["items"][0]
-            self.sp.add_to_queue(track["uri"])
-            return True, f"'{track['name']}' adicionada à fila"
-        except Exception as e:
-            return False, f"Erro ao adicionar à fila: {e}"
+class ErroSpotify(Exception):
+    """Falha com uma explicação pronta para ser falada"""
 
 
 # ------------------------------------------------------------------
-# Singleton e funções de compatibilidade
+# Conexão
 # ------------------------------------------------------------------
 
-_spotify_service = None
+def criar_autenticacao(client_id: str) -> SpotifyPKCE:
+    # Com PKCE basta o Client ID, que não é secreto: nenhuma senha fica guardada
+    return SpotifyPKCE(
+        client_id=client_id,
+        redirect_uri=REDIRECT_URI,
+        scope=_PERMISSOES,
+        cache_handler=CacheFileHandler(cache_path=str(_ARQUIVO_TOKEN)),
+        requests_timeout=10,
+    )
 
 
-def get_spotify_service():
-    """Obtém a instância global do serviço Spotify"""
-    global _spotify_service
-    if _spotify_service is None:
-        _spotify_service = SpotifyService()
-    return _spotify_service
+def criar_cliente(autenticacao: SpotifyPKCE) -> spotipy.Spotify:
+    # Sem repetições: no limite de uso, a biblioteca ficaria parada esperando
+    return spotipy.Spotify(auth_manager=autenticacao, requests_timeout=10, retries=0, status_retries=0)
+
+
+def _conectar() -> spotipy.Spotify:
+    client_id = os.getenv("SPOTIFY_CLIENT_ID", "")
+    if client_id in ("", "seu_client_id_aqui"):
+        raise ErroSpotify("Sua conta do Spotify ainda não está conectada. Rode o conectar spotify uma vez.")
+    autenticacao = criar_autenticacao(client_id)
+    try:
+        # Confere antes de usar: sem token salvo, a biblioteca abriria o navegador
+        token = autenticacao.validate_token(autenticacao.cache_handler.get_cached_token())
+    except SpotifyOauthError as e:
+        print(f"[Spotify] Autorização recusada: {e}")
+        token = None
+    if not token:
+        raise ErroSpotify("A autorização do Spotify venceu ou não foi feita. Rode o conectar spotify de novo.")
+    return criar_cliente(autenticacao)
+
+
+# ------------------------------------------------------------------
+# Onde a música toca
+# ------------------------------------------------------------------
+
+def _achar_este_pc(sp) -> str | None:
+    aparelhos = [a for a in sp.devices()["devices"] if a["id"] and not a["is_restricted"]]
+    nome_pc = os.environ.get("COMPUTERNAME", "").lower()
+    for aparelho in aparelhos:
+        if nome_pc and aparelho["name"].lower() == nome_pc:
+            return aparelho["id"]
+    computadores = [a["id"] for a in aparelhos if a["type"] == "Computer"]
+    return computadores[0] if computadores else None
+
+
+def _este_pc(sp) -> str:
+    """ID do Spotify deste computador, abrindo o aplicativo minimizado se preciso"""
+    aparelho = _achar_este_pc(sp)
+    if aparelho:
+        return aparelho
+
+    espera = _ESPERA_JA_ABERTO
+    if not esta_aberto():
+        if not abrir_minimizado():
+            raise ErroSpotify("Não encontrei o Spotify instalado neste computador.")
+        espera = _ESPERA_ABRIR
+    fim = time.monotonic() + espera
+    while time.monotonic() < fim:
+        time.sleep(_INTERVALO)
+        aparelho = _achar_este_pc(sp)
+        if aparelho:
+            return aparelho
+    raise ErroSpotify("O Spotify está aberto, mas não respondeu. Confira se ele está com a sua conta e com internet.")
+
+
+def _iniciar(sp, **o_que):
+    """Toca neste PC. O que tocar segue os parâmetros de start_playback"""
+    aparelho = _este_pc(sp)
+    for ultima in (False, False, True):
+        try:
+            return sp.start_playback(device_id=aparelho, **o_que)
+        except spotipy.SpotifyException as e:
+            # Recém-aberto, o aplicativo aparece na lista antes de aceitar comandos
+            if ultima or e.http_status not in (404, 500, 502, 503):
+                raise
+            time.sleep(_INTERVALO)
+
+
+# ------------------------------------------------------------------
+# Ações
+# ------------------------------------------------------------------
+
+def _simplificar(texto: str) -> str:
+    sem_acento = unicodedata.normalize("NFD", texto.lower())
+    return " ".join(re.findall(r"\w+", "".join(c for c in sem_acento if unicodedata.category(c) != "Mn")))
+
+
+_SEM_PESO = set("a o as os e de da do das dos na no em um uma que eu me the of and to in la el y".split())
+
+
+def _parecidas(a: str, b: str) -> bool:
+    return SequenceMatcher(None, a, b).ratio() >= 0.75
+
+
+def _sem_enfeite(texto: str) -> str:
+    """Só as palavras que contam, sem "de", "o", "uma"..."""
+    todas = _simplificar(texto).split()
+    return " ".join([p for p in todas if p not in _SEM_PESO] or todas)
+
+
+def _semelhanca(a: str, b: str) -> float:
+    return SequenceMatcher(None, _sem_enfeite(a), _sem_enfeite(b)).ratio()
+
+
+def _palavras_achadas(pedido: str, texto: str) -> tuple[int, int]:
+    """
+    Quantas palavras do pedido aparecem no texto, e quantas eram. Aceita
+    pequenas diferenças, porque a voz troca letras ("metálica" por "Metallica").
+    """
+    palavras = _sem_enfeite(pedido).split()
+    no_texto = _simplificar(texto).split()
+    return sum(any(_parecidas(p, t) for t in no_texto) for p in palavras), len(palavras)
+
+
+def _descrever(musica: dict) -> str:
+    artistas = musica.get("artists")  # podcasts não têm artista
+    return f"{musica['name']}, de {artistas[0]['name']}" if artistas else musica["name"]
+
+
+def _tocando_agora(sp) -> dict | None:
+    """O que está tocando em qualquer aparelho, ou None"""
+    estado = sp.current_playback()
+    return estado if estado and estado["is_playing"] else None
+
+
+def _escolher_musica(musicas: list, nome: str) -> dict:
+    """
+    A primeira música que tem algo do que foi pedido. O Spotify sempre devolve
+    alguma coisa, mesmo sem relação, e é melhor avisar do que tocar outra.
+    """
+    for musica in musicas:
+        artistas = " ".join(a["name"] for a in musica["artists"])
+        if _palavras_achadas(nome, f"{musica['name']} {artistas}")[0]:
+            return musica
+    raise ErroSpotify(f"Não encontrei {nome} no Spotify.")
+
+
+def _buscar_musica(sp, nome: str) -> dict:
+    return _escolher_musica(sp.search(q=nome, type="track", limit=5)["tracks"]["items"], nome)
+
+
+def _tocar_musica(sp, nome: str) -> str:
+    if _sem_enfeite(nome) == "dj":
+        raise ErroSpotify(_SEM_DJ)
+    achados = sp.search(q=nome, type="track,artist", limit=5)
+    for artista in achados["artists"]["items"]:
+        if SequenceMatcher(None, _simplificar(artista["name"]), _simplificar(nome)).ratio() >= 0.85:
+            _iniciar(sp, context_uri=artista["uri"])
+            return f"Tocando {artista['name']}"
+
+    musica = _escolher_musica(achados["tracks"]["items"], nome)
+    # Dentro do álbum, para o som não acabar junto com a música
+    _iniciar(sp, context_uri=musica["album"]["uri"], offset={"uri": musica["uri"]})
+    return f"Tocando {_descrever(musica)}"
+
+
+def _continuar(sp) -> str:
+    if _tocando_agora(sp):
+        return "O Spotify já está tocando"
+    try:
+        _iniciar(sp)
+        return "Tocando sua última música"
+    except spotipy.SpotifyException as e:
+        if e.http_status not in (403, 404):
+            raise
+        # Não havia nada para continuar
+        return _tocar_curtidas(sp)
+
+
+def _tocar_curtidas(sp) -> str:
+    musicas = [i["track"]["uri"] for i in sp.current_user_saved_tracks(limit=50)["items"] if i.get("track")]
+    if not musicas:
+        raise ErroSpotify("Você ainda não tem músicas curtidas no Spotify. Diga o nome de uma música.")
+    random.shuffle(musicas)
+    _iniciar(sp, uris=musicas)
+    return "Tocando suas músicas curtidas"
+
+
+# Pela API, pedir o DJ só faz a música parar
+_SEM_DJ = ("O Spotify não me deixa ligar o DJ dele. Você pode ligar no aplicativo do Spotify, "
+           "procurando por DJ.")
+
+
+def _minhas_playlists(sp) -> list:
+    playlists = []
+    for inicio in range(0, 500, 50):
+        pagina = sp.current_user_playlists(limit=50, offset=inicio)
+        playlists += [p for p in pagina["items"] if p]
+        if not pagina["next"]:
+            break
+    return playlists
+
+
+def _escolher_playlist(playlists: list, nome: str, semelhanca_minima: float = 0) -> dict | None:
+    """A playlist com todas as palavras do pedido; entre várias, a de nome mais próximo"""
+    achadas = []
+    for playlist in playlists:
+        tem, total = _palavras_achadas(nome, playlist["name"])
+        if total and tem == total and _semelhanca(playlist["name"], nome) >= semelhanca_minima:
+            achadas.append(playlist)
+    return max(achadas, default=None, key=lambda p: _semelhanca(p["name"], nome))
+
+
+def _tocar_playlist(sp, nome: str) -> str:
+    # As da pessoa vêm primeiro, mesmo que o nome tenha outras palavras. "DJ" é
+    # exceção: só uma playlist com esse nome exato vale mais que o DJ do Spotify
+    e_o_dj = _sem_enfeite(nome) == "dj"
+    playlist = _escolher_playlist(_minhas_playlists(sp), nome, 1 if e_o_dj else 0)
+    dono = ""
+    if not playlist and e_o_dj:
+        raise ErroSpotify(_SEM_DJ)
+    if not playlist:
+        achadas = sp.search(q=nome, type="playlist", limit=10)["playlists"]["items"]
+        playlist = _escolher_playlist([p for p in achadas if p], nome, 0.8)
+        if not playlist:
+            raise ErroSpotify(f"Não encontrei a playlist {nome}. "
+                              "As que o próprio Spotify cria para você não aparecem para mim.")
+        # Deixa claro que não é uma playlist da pessoa
+        autor = (playlist.get("owner") or {}).get("display_name")
+        dono = f", de {autor}" if autor else ""
+    _iniciar(sp, context_uri=playlist["uri"])
+    return f"Tocando a playlist {playlist['name']}{dono}"
+
+
+def _pausar(sp) -> str:
+    if not _tocando_agora(sp):
+        return "O Spotify não está tocando nada"
+    sp.pause_playback()
+    return "Reprodução pausada"
+
+
+def _proxima(sp) -> str:
+    sp.next_track()
+    return "Próxima música"
+
+
+def _anterior(sp) -> str:
+    sp.previous_track()
+    return "Música anterior"
+
+
+def _mudar_volume(sp, volume) -> str:
+    volume = max(0, min(100, int(volume)))
+    sp.volume(volume)
+    return f"Volume do Spotify em {volume}%"
+
+
+def _por_na_fila(sp, nome: str) -> str:
+    musica = _buscar_musica(sp, nome)
+    sp.add_to_queue(musica["uri"])
+    return f"{_descrever(musica)} está na fila"
+
+
+def _dizer_atual(sp) -> str:
+    estado = _tocando_agora(sp)
+    if not estado or not estado.get("item"):
+        return "O Spotify não está tocando nada"
+    return f"Está tocando {_descrever(estado['item'])}"
+
+
+def _explicar(erro: spotipy.SpotifyException) -> str:
+    print(f"[Spotify] Erro da API: {erro}")
+    if erro.http_status == 401:
+        return "O Spotify não reconheceu sua conta. Rode o conectar spotify de novo."
+    if erro.http_status == 403:
+        if "premium" in str(erro).lower():
+            return "O Spotify só permite isso com uma conta Premium."
+        return "O Spotify não deixou fazer isso agora. Pode não haver outra música para onde ir."
+    if erro.http_status == 404:
+        return "O Spotify não está tocando nada. Peça uma música primeiro."
+    if erro.http_status == 429:
+        return "O Spotify pediu uma pausa por excesso de pedidos. Tente daqui a pouco."
+    return "O Spotify está com problema no momento. Tente de novo daqui a pouco."
+
+
+_ACOES = {
+    "play": lambda sp, nome: _tocar_musica(sp, nome) if nome else _continuar(sp),
+    "resume": lambda sp, _: _continuar(sp),
+    "pause": lambda sp, _: _pausar(sp),
+    "next": lambda sp, _: _proxima(sp),
+    "previous": lambda sp, _: _anterior(sp),
+    "volume": _mudar_volume,
+    "queue": _por_na_fila,
+    "liked": lambda sp, _: _tocar_curtidas(sp),
+    "playlist": _tocar_playlist,
+    "current": lambda sp, _: _dizer_atual(sp),
+}
+_FALTA_DIZER = {
+    "volume": "Diga o volume do Spotify, de zero a cem.",
+    "queue": "Diga o nome da música para pôr na fila.",
+    "playlist": "Diga o nome da playlist.",
+}
 
 
 def controlar_spotify(acao, parametro=None):
@@ -421,53 +346,31 @@ def controlar_spotify(acao, parametro=None):
     Função principal para controle do Spotify.
 
     Args:
-        acao: play | pause | resume | next | previous | volume | queue | current
-        parametro: nome da música, valor de volume, etc.
+        acao: play | resume | pause | next | previous | volume | queue | liked | playlist | current
+        parametro: nome da música ou da playlist, valor de volume
 
     Returns:
         dict: {"sucesso": bool, "mensagem": str}
     """
-    service = get_spotify_service()
-
-    if not service.sp:
-        return {"sucesso": False, "mensagem": "Spotify não conectado. Configure as credenciais no .env"}
-
-    acoes = {
-        "play":        lambda: service.play_music(parametro) if parametro else service.resume(),
-        "pause":       service.pause,
-        "resume":      service.resume,
-        "next":        service.next_track,
-        "previous":    service.previous_track,
-        "volume":      lambda: service.set_volume(int(parametro)) if parametro else (False, "Informe o volume (0-100)"),
-        "queue":       lambda: service.add_to_queue(parametro) if parametro else (False, "Informe o nome da música"),
-        "liked":       lambda: service.play_liked_songs(),
-        "playlist":    lambda: service.play_playlist(parametro) if parametro else (False, "Informe o nome da playlist"),
-        "current":     lambda: (True, service.get_current_track()[0])
-                       if service.get_current_track()[0]
-                       else (False, "Nenhuma música tocando"),
-    }
-
-    if acao in acoes:
-        sucesso, mensagem = acoes[acao]()
-        return {"sucesso": sucesso, "mensagem": mensagem}
-
-    return {"sucesso": False, "mensagem": f"Ação '{acao}' não reconhecida"}
+    if acao not in _ACOES:
+        return {"sucesso": False, "mensagem": f"Ação '{acao}' não reconhecida"}
+    if acao in _FALTA_DIZER and not parametro:
+        return {"sucesso": False, "mensagem": _FALTA_DIZER[acao]}
+    try:
+        return {"sucesso": True, "mensagem": _ACOES[acao](_conectar(), parametro)}
+    except ErroSpotify as e:
+        mensagem = str(e)
+    except spotipy.SpotifyException as e:
+        mensagem = _explicar(e)
+    except requests.exceptions.RequestException as e:
+        print(f"[Spotify] Falha de rede: {e}")
+        mensagem = "Não consegui falar com o Spotify. Verifique sua internet."
+    except Exception as e:
+        print(f"[Spotify] Erro: {type(e).__name__}: {e}")
+        mensagem = "Tive um problema para controlar o Spotify."
+    return {"sucesso": False, "mensagem": mensagem}
 
 
 def buscar_musica(nome):
-    """Busca e toca uma música (função de compatibilidade)"""
+    """Busca e toca uma música"""
     return controlar_spotify("play", nome)
-
-
-def autenticar_spotify():
-    """Instruções para autenticação inicial"""
-    print("=" * 50)
-    print("  Autenticação Spotify")
-    print("=" * 50)
-    print("\n1. Abra o arquivo .env e configure suas credenciais")
-    print("2. Execute este comando para autenticar:")
-    print("   python -c 'from services.spotify_service import get_spotify_service; get_spotify_service()'")
-    print("\n3. Siga o link que aparecerá no terminal")
-    print("4. Autorize o aplicativo")
-    print("5. Copie a URL de redirect e cole no terminal")
-    print("\nIsso só precisa ser feito uma vez!")
