@@ -6,6 +6,7 @@ import re
 import webbrowser
 import pyautogui
 from core.comandos import avisar_nao_encontrado, extrair_app
+from core.ultimo_comando import interpretar
 from services.app_finder import abrir_app
 from services.spotify_service import controlar_spotify, buscar_musica
 from services.obsidian_service import (
@@ -387,19 +388,31 @@ def _processar_envio_whatsapp(comando: str) -> dict:
     return _enviar_ou_perguntar(*extrair_contato_e_mensagem(comando))
 
 
+def enviar_whatsapp(contato: str, mensagem: str) -> dict:
+    r = controlar_whatsapp("enviar", contato=contato, mensagem=mensagem)
+    if r.get("confirmar"):
+        return {
+            "acao": "aguardar",
+            "tipo": "whatsapp_confirmar",
+            "contato": r["confirmar"],
+            "mensagem": mensagem,
+            "resposta": r["mensagem"],
+        }
+    # "envio" permite refazer um pedido que foi montado em mais de uma fala
+    return {"acao": "falar", "parametro": "", "resposta": r["mensagem"], "envio": (contato, mensagem)}
+
+
 def _enviar_ou_perguntar(contato: str | None, mensagem: str | None) -> dict:
     if contato and mensagem:
         # Tudo numa frase — envia direto
-        r = controlar_whatsapp("enviar", contato=contato, mensagem=mensagem)
-        return {"acao": "falar", "parametro": "", "resposta": r["mensagem"]}
+        return enviar_whatsapp(contato, mensagem)
     if contato:
-        # Tem contato mas não tem mensagem — abre conversa E fica aguardando
-        controlar_whatsapp("conversa", contato=contato)
+        # O WhatsApp só abre quando já houver o que enviar
         return {
             "acao": "aguardar",
             "tipo": "whatsapp_mensagem",
             "contato": contato,
-            "resposta": f"Conversa com {contato} aberta. Qual mensagem você quer enviar?",
+            "resposta": f"Qual mensagem você quer enviar para {contato}?",
         }
     return {
         "acao": "aguardar",
@@ -578,6 +591,13 @@ def processar_comando(comando):
     if eh_comando_encerrar(comando):
         return {"acao": "encerrar", "parametro": "", "resposta": ""}
 
+    # ── 0. PEDIDOS ANTERIORES — "você não fez o último comando que eu pedi",
+    #    "volta para a música que eu pedi". Quem guarda os pedidos é main.py
+    # Só a parte que pode acionar ações: o texto de uma mensagem não é um pedido
+    intencao = interpretar(comando_lower)
+    if intencao:
+        return {"acao": intencao, "parametro": "", "resposta": ""}
+
     # ── 1. MEMÓRIA — gatilhos amplos ─────────────────────────────────
     resultado_memoria = None
     if _detectar_gatilho_memoria(comando_lower)[0]:
@@ -726,13 +746,16 @@ def processar_comando(comando):
 
         # Playlist específica
         if _RE_PLAYLIST.search(comando_lower):
-            resultado = controlar_spotify("playlist", extrair_nome_playlist(comando))
-            return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
+            playlist = extrair_nome_playlist(comando)
+            resultado = controlar_spotify("playlist", playlist)
+            # "playlist" permite voltar a ela depois ("volta para a playlist anterior")
+            return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"], "playlist": playlist}
         if _RE_PEDIDO_MUSICA.search(comando_lower):
             musica = extrair_musica(comando)
             # Sem dizer qual música, continua a última que estava no Spotify
             resultado = buscar_musica(musica) if musica else controlar_spotify("play")
-            return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
+            # "musica" permite voltar a ela depois ("volta para a música que eu pedi")
+            return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"], "musica": musica}
         return _abrir_e_avisar("spotify", "Spotify")
 
     # ── 7. PESQUISA / SITES ──────────────────────────────────────────
@@ -777,6 +800,9 @@ def processar_comando(comando):
         return {"acao": "falar", "parametro": "", "resposta": "Música anterior"}
 
     # ── 9. APLICATIVOS ────────────────────────────────────────────────
+    # Antes do VS Code, que atende qualquer frase com "code"
+    if extrair_app(comando_lower) == "Claude Code":
+        return _abrir_e_avisar("claude code", "Claude Code")
     if "discord" in comando_lower:
         return _abrir_e_avisar("discord", "Discord")
     if any(w in comando_lower for w in ["chrome", "navegador", "browser"]):

@@ -31,6 +31,11 @@ COMANDOS = [
      ["lembre que meu aniversário é em maio", "o que você sabe sobre mim"]),
     ("criar e buscar notas no Obsidian",
      ["obsidian criar nota compras", "obsidian buscar receitas"]),
+    ("lembrar do último comando e fazer de novo",
+     ["você não fez o último comando que eu pedi", "tenta de novo", "qual foi o último comando"]),
+    ("voltar a uma música ou playlist pedida antes e corrigir um pedido que saiu errado",
+     ["volta para a música que eu pedi", "volta para a playlist anterior", "não foi essa música que eu pedi",
+      "não foi isso que eu pedi", "quais músicas eu pedi"]),
     ("encerrar o Jarvis", ["encerrar"]),
 ]
 
@@ -55,6 +60,17 @@ _PEDIDO_ABRIR = re.compile(
 _NAO_SAO_APPS = {"site", "página", "pasta", "arquivo", "nota", "aba", "janela"}
 
 
+# O reconhecimento de voz em português escreve "Claude" como "cloud"
+_NOMES_CORRETOS = {
+    "cloud": "Claude", "claude": "Claude",
+    "cloud code": "Claude Code", "claude code": "Claude Code",
+}
+
+
+def corrigir_nome_app(nome: str) -> str:
+    return _NOMES_CORRETOS.get(" ".join(nome.lower().split()), nome)
+
+
 def extrair_app(comando: str) -> str | None:
     """Nome do app quando a frase inteira é um pedido para abrir algo"""
     texto = " ".join(re.sub(r"[.,!?]", " ", comando.lower()).split())
@@ -65,7 +81,7 @@ def extrair_app(comando: str) -> str | None:
     # Frases longas costumam pedir mais do que abrir um app
     if len(palavras) > 5 or _NAO_SAO_APPS & set(palavras):
         return None
-    return pedido["nome"]
+    return corrigir_nome_app(pedido["nome"])
 
 
 def avisar_nao_encontrado(nome: str) -> str:

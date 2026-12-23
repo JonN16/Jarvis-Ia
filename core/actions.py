@@ -1,5 +1,5 @@
 import webbrowser
-from core.comandos import avisar_nao_encontrado
+from core.comandos import avisar_nao_encontrado, corrigir_nome_app
 from core.voice import falar
 from services.app_finder import abrir_app
 from services.gemini_service import corrigir_ultima_resposta
@@ -15,7 +15,7 @@ def _abrir_site(url):
 def executar(resultado):
     """
     Executa a ação e fala o resultado. Abrir vem antes da fala, para o Jarvis
-    nunca dizer que abriu algo que não abriu.
+    nunca dizer que abriu algo que não abriu. Se falhar, troca a resposta do resultado.
     """
     acao = resultado.get("acao")
     parametro = resultado.get("parametro", "")
@@ -23,6 +23,8 @@ def executar(resultado):
     falha = None
 
     try:
+        if acao == "abrir_app":
+            parametro = corrigir_nome_app(parametro)
         if acao == "abrir_app" and not abrir_app(parametro):
             falha = avisar_nao_encontrado(parametro or "o aplicativo")
         elif acao == "abrir_site" and not _abrir_site(parametro):
@@ -34,7 +36,7 @@ def executar(resultado):
     if falha:
         # A IA também precisa saber que não deu certo
         corrigir_ultima_resposta(resposta, falha)
-        resposta = falha
+        resposta = resultado["resposta"] = falha
     if resposta:
         falar(resposta)
 

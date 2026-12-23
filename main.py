@@ -1,17 +1,22 @@
 import re
+from collections import deque
 import threading
 import signal
 import keyboard
 from core.listener import ouvir, reset_microphone
 from core.actions import executar
 from core.brain import (
-    processar_comando, obter_contexto_obsidian, remover_texto_mensagem, responder_contato_whatsapp
+    processar_comando, obter_contexto_obsidian, remover_texto_mensagem, responder_contato_whatsapp,
+    enviar_whatsapp, extrair_contato_e_mensagem
+)
+from core.ultimo_comando import (
+    DEPENDEM_DO_ANTERIOR, SOBRE_ANTERIORES, Registro, achar_tocado, descrever, e_arriscado,
+    eh_sim, interpretar, listar, playlist_nova, tipo_citado
 )
 from core.comandos import avisar_nao_encontrado, extrair_app
 from services.gemini_service import (
     pensar, verificar_gemini, adicionar_ao_historico, corrigir_ultima_resposta, limpar_historico
 )
-from services.whatsapp_service import controlar_whatsapp
 from core.voice import falar
 from core.memory import adicionar_historico as salvar_historico_disco
 from services.obsidian_service import buscar_aprendizado
@@ -24,6 +29,9 @@ from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS
 # Ex: "manda mensagem pra mãe" → aguarda a mensagem na próxima fala
 # ------------------------------------------------------------------
 _estado_pendente: dict | None = None
+
+# Últimos pedidos, para o Jarvis saber o que fez, refazer e voltar a um deles
+_registros: deque[Registro] = deque(maxlen=50)
 
 # Sinalizado por ESC, pela janela ou pelo comando de voz "encerrar"; main() espera por ele
 _encerrar = threading.Event()
@@ -66,6 +74,33 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
 
     tipo = _estado_pendente.get("tipo")
 
+    # Uma reclamação sobre o último comando não é um contato nem uma mensagem.
+    # Numa mensagem, só quando cita o comando: "tenta de novo" pode ser o texto dela
+    if tipo != "refazer" and interpretar(comando) in SOBRE_ANTERIORES and (
+            tipo == "whatsapp_contato" or "comando" in comando.lower()):
+        _limpar_estado()
+        return None
+
+    # ── Aguardando o "sim" para refazer ───────────────────────────
+    if tipo == "refazer":
+        _limpar_estado()
+        if eh_sim(comando) or interpretar(comando) == "refazer":
+            return _refazer_agora()
+        if _eh_cancelamento(comando):
+            return {"acao": "falar", "parametro": "", "resposta": "Ok, não vou refazer.",
+                    "manter_registro": True}
+        return None  # é outro pedido
+
+    # ── WhatsApp: a conversa achada é a certa? ────────────────────
+    if tipo == "whatsapp_confirmar":
+        contato, mensagem = _estado_pendente["contato"], _estado_pendente["mensagem"]
+        _limpar_estado()
+        if eh_sim(comando):
+            return enviar_whatsapp(contato, mensagem)
+        if _eh_cancelamento(comando):
+            return {"acao": "falar", "parametro": "", "resposta": "Ok, não enviei a mensagem."}
+        return None  # é outro pedido
+
     # ── WhatsApp: aguardando contato ──────────────────────────────
     if tipo == "whatsapp_contato":
         mensagem = _estado_pendente.get("mensagem")
@@ -84,8 +119,7 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
             return {"acao": "falar", "parametro": "", "resposta": "Ok, mensagem cancelada."}
 
         # O comando inteiro é a mensagem
-        r = controlar_whatsapp("enviar", contato=contato, mensagem=comando)
-        return {"acao": "falar", "parametro": "", "resposta": r["mensagem"]}
+        return enviar_whatsapp(contato, comando)
 
     _limpar_estado()
     return None
@@ -108,6 +142,20 @@ def _lembrar_comando(comando, resultado):
         adicionar_ao_historico("assistant", resultado.get("resposta", ""))
 
 
+def _ultimo() -> Registro | None:
+    return _registros[-1] if _registros else None
+
+
+def _registrar(resultado):
+    """Anota o que aconteceu com o último pedido"""
+    ultimo = _ultimo()
+    if ultimo and not resultado.get("manter_registro"):
+        ultimo.resposta = resultado.get("resposta", "")
+        ultimo.envio = resultado.get("envio") or ultimo.envio
+        ultimo.musica = resultado.get("musica") or ultimo.musica
+        ultimo.playlist = resultado.get("playlist") or ultimo.playlist
+
+
 def _aguardar_proxima_fala(comando, resultado):
     """Guarda o que falta saber (ex: contato ou mensagem do WhatsApp) e pergunta"""
     global _estado_pendente
@@ -116,9 +164,144 @@ def _aguardar_proxima_fala(comando, resultado):
         "contato":  resultado.get("contato", ""),
         "mensagem": resultado.get("mensagem"),
     }
+    _registrar(resultado)
     _lembrar_comando(comando, resultado)
     executar({"acao": "falar", "parametro": "", "resposta": resultado.get("resposta", "")})
     print(f"[Aguardando] Estado: {_estado_pendente}")
+
+
+def _so_falar(resposta):
+    """Resposta sobre um pedido anterior, que não muda o que foi anotado dele"""
+    return {"acao": "falar", "parametro": "", "resposta": resposta, "manter_registro": True}
+
+
+def _tratar_anteriores(acao, fala):
+    """Responde a uma fala sobre pedidos anteriores"""
+    ultimo = _ultimo()
+    if acao == "ultimos_comandos":
+        return _so_falar(listar(_registros))
+    if acao == "musicas_pedidas":
+        return _so_falar(listar(_registros, tipo_citado(fala)))
+    if acao == "musica_pedida":
+        return _voltar_a_tocar(fala)
+    if ultimo is None or acao == "ultimo_comando":
+        return _so_falar(descrever(ultimo))
+    if acao == "refazer":
+        return _refazer()
+
+    # Saiu errado: fazer a mesma coisa de novo daria no mesmo erro
+    if ultimo.retomada or (acao == "musica_errada" and not (ultimo.musica or ultimo.playlist)):
+        return _voltar_a_tocar(fala)
+    dica = ("Diga o nome da música junto com o do artista." if ultimo.musica
+            else "Diga o nome completo da playlist." if ultimo.playlist
+            else "Diga de novo com outras palavras.")
+    return _so_falar(f"Desculpe. {descrever(ultimo)} {dica}")
+
+
+def _voltar_a_tocar(fala):
+    """Toca de novo uma música ou playlist que o usuário já pediu"""
+    nova = playlist_nova(_registros, fala)
+    if nova:
+        _registros.append(Registro(f"tocar playlist {nova}"))
+        return _refazer_agora(anunciar=False)
+    pedido = achar_tocado(_registros, fala)
+    if pedido is None:
+        o_que = "playlist" if tipo_citado(fala) == "playlist" else "música"
+        return _so_falar(f"Não me lembro de outra {o_que} que você pediu. Diga o nome dela.")
+    _registros.append(Registro(pedido.comando, musica=pedido.musica, playlist=pedido.playlist, retomada=True))
+    return _refazer_agora()
+
+
+def _refazer():
+    """Refaz o último pedido, ou pergunta antes se repetir puder causar estrago"""
+    ultimo = _ultimo()
+    if ultimo.envio or all(extrair_contato_e_mensagem(ultimo.comando)) or e_arriscado(ultimo.comando):
+        # Esta pergunta não é o resultado do pedido
+        return {**_so_falar(f"{descrever(ultimo)} Quer que eu faça de novo?"),
+                "acao": "aguardar", "tipo": "refazer"}
+    return _refazer_agora()
+
+
+def _refazer_agora(anunciar=True):
+    ultimo = _ultimo()
+    if anunciar:
+        falar(f"Vou fazer de novo: {ultimo.comando}")
+    ultimo.resposta = None
+    if ultimo.envio:
+        return enviar_whatsapp(*ultimo.envio)
+    resultado = _obter_resultado(ultimo.comando)
+    if resultado["acao"] in SOBRE_ANTERIORES:
+        # A IA não entendeu o pedido original; insistir daria voltas sem fim
+        return {"acao": "falar", "parametro": "",
+                "resposta": "Não consegui refazer. Peça de novo com outras palavras."}
+    return resultado
+
+
+def _entregar(comando, resultado):
+    """Faz o que o resultado pede, anota como terminou e responde ao usuário"""
+    if resultado.get("acao") == "aguardar":
+        # brain.py pediu para aguardar próxima fala (ex: WhatsApp sem mensagem)
+        _aguardar_proxima_fala(comando, resultado)
+        return
+    continuar = executar(resultado)
+    _registrar(resultado)
+    if continuar is False:
+        _encerrar.set()
+
+
+def _obter_resultado(comando, anterior=None):
+    """
+    Executa o comando rápido ou consulta a IA. anterior é o pedido que veio
+    antes deste, para entender um "não funcionou".
+    """
+    # ── Passo 1: comando rápido (brain.py) ────────────────────────────
+    resultado = processar_comando(comando)
+
+    if resultado and resultado["acao"] in DEPENDEM_DO_ANTERIOR:
+        if anterior is None or anterior.pela_ia:
+            # Se a IA respondeu o pedido anterior, ela sabe melhor do que se trata
+            resultado = None
+        elif resultado["acao"] == "nao_deu_certo":
+            resultado = {"acao": "refazer"}
+
+    if resultado:
+        print("[Info] Comando direto detectado.")
+        if resultado["acao"] not in ("aguardar", *SOBRE_ANTERIORES):
+            _lembrar_comando(comando, resultado)
+        return resultado
+
+    _ultimo().pela_ia = True
+
+    # ── Passo 2: contexto do Obsidian ─────────────────────────────
+    contexto_obsidian = obter_contexto_obsidian(comando) if ENVIAR_DADOS_PESSOAIS else None
+    if contexto_obsidian:
+        print("[Info] Contexto encontrado.")
+    else:
+        print("[Info] Nenhum contexto relevante no Obsidian")
+
+    # ── Passo 3: Gemini ───────────────────────────────────────────
+    print("[Info] Consultando Gemini...")
+    resultado = pensar(comando, contexto_obsidian)
+
+    # Se pediram para abrir algo e a IA só respondeu, nada abriu, diga o que
+    # ela disser ("Abrindo a nuvem para você")
+    app = extrair_app(comando)
+    if app and resultado["acao"] == "falar":
+        aviso = avisar_nao_encontrado(app)
+        corrigir_ultima_resposta(resultado["resposta"], aviso)
+        resultado["resposta"] = aviso
+
+    # ── Passo 4: complementa com Obsidian se IA não soube ─────────
+    elif resultado and "não" in resultado.get("resposta", "").lower():
+        palavras = [
+            p for p in comando.lower().split()
+            if len(p) > 3 and p not in {"como", "quando", "onde", "que", "qual", "quem"}
+        ]
+        if palavras:
+            infos = buscar_aprendizado(termo=" ".join(palavras[:2]))
+            if infos:
+                resultado["resposta"] += f" (Também sei que: {'; '.join(infos[:2])})"
+    return resultado
 
 
 def ciclo_de_comando():
@@ -132,6 +315,12 @@ def ciclo_de_comando():
         elif tipo == "whatsapp_contato":
             print("\n[Aguardando] Contato da mensagem:")
             falar("Para quem é a mensagem?")
+        elif tipo == "whatsapp_confirmar":
+            print("\n[Aguardando] Confirmação da conversa:")
+            falar(f"Envio para {_estado_pendente.get('contato')}?")
+        elif tipo == "refazer":
+            print("\n[Aguardando] Confirmação para refazer:")
+            falar("Posso fazer de novo?")
         else:
             print("\n[Ouvindo] Como posso ajudar?")
             falar("Diga seu comando.")
@@ -153,12 +342,10 @@ def ciclo_de_comando():
     # ── Estado pendente — resolve antes de qualquer outra coisa ──────
     resultado_pendente = _resolver_estado_pendente(comando)
     if resultado_pendente:
-        if resultado_pendente.get("acao") == "aguardar":
-            _aguardar_proxima_fala(comando, resultado_pendente)
-            return
         print("[Info] Estado pendente resolvido.")
-        _lembrar_comando(comando, resultado_pendente)
-        executar(resultado_pendente)
+        if resultado_pendente.get("acao") != "aguardar":
+            _lembrar_comando(comando, resultado_pendente)
+        _entregar(comando, resultado_pendente)
         return
 
     # ── Limpar histórico ──────────────────────────────────────────────
@@ -166,56 +353,20 @@ def ciclo_de_comando():
     if any(w in texto_comando for w in ["esquece tudo", "limpar histórico", "limpar conversa",
                                         "nova conversa", "recomeçar conversa", "zerar conversa"]):
         limpar_historico()
+        _registros.clear()
         falar("Histórico de conversa limpo. Podemos começar do zero.")
         return
 
-    # ── Passo 1: comando rápido (brain.py) ────────────────────────────
-    resultado = processar_comando(comando)
+    # Registrado antes de executar, para o Jarvis lembrar dele mesmo se der erro
+    anterior = _ultimo()
+    _registros.append(Registro(comando))
+    resultado = _obter_resultado(comando, anterior)
 
-    if resultado:
-        print("[Info] Comando direto detectado.")
+    if resultado["acao"] in SOBRE_ANTERIORES:
+        _registros.pop()  # a fala é sobre outro pedido, não é um pedido
+        resultado = _tratar_anteriores(resultado["acao"], comando)
 
-        # brain.py pediu para aguardar próxima fala (ex: WhatsApp sem mensagem)
-        if resultado.get("acao") == "aguardar":
-            _aguardar_proxima_fala(comando, resultado)
-            return
-
-        _lembrar_comando(comando, resultado)
-
-    else:
-        # ── Passo 2: contexto do Obsidian ─────────────────────────────
-        contexto_obsidian = obter_contexto_obsidian(comando) if ENVIAR_DADOS_PESSOAIS else None
-        if contexto_obsidian:
-            print("[Info] Contexto encontrado.")
-        else:
-            print("[Info] Nenhum contexto relevante no Obsidian")
-
-        # ── Passo 3: Gemini ───────────────────────────────────────────
-        print("[Info] Consultando Gemini...")
-        resultado = pensar(comando, contexto_obsidian)
-
-        # Se pediram para abrir algo e a IA só respondeu, nada abriu, diga o que
-        # ela disser ("Abrindo a nuvem para você")
-        app = extrair_app(comando)
-        if app and resultado["acao"] == "falar":
-            aviso = avisar_nao_encontrado(app)
-            corrigir_ultima_resposta(resultado["resposta"], aviso)
-            resultado["resposta"] = aviso
-
-        # ── Passo 4: complementa com Obsidian se IA não soube ─────────
-        elif resultado and "não" in resultado.get("resposta", "").lower():
-            palavras = [
-                p for p in comando.lower().split()
-                if len(p) > 3 and p not in {"como", "quando", "onde", "que", "qual", "quem"}
-            ]
-            if palavras:
-                infos = buscar_aprendizado(termo=" ".join(palavras[:2]))
-                if infos:
-                    resultado["resposta"] += f" (Também sei que: {'; '.join(infos[:2])})"
-
-    if executar(resultado) is False:
-        _encerrar.set()
-        return
+    _entregar(comando, resultado)
 
 
 def _criar_detector():
