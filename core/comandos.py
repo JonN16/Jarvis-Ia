@@ -53,6 +53,17 @@ _PEDIDO_ABRIR = re.compile(
 _NAO_SAO_APPS = {"site", "página", "pasta", "arquivo", "nota", "aba", "janela"}
 
 
+# O reconhecimento de voz em português escreve "Claude" como "cloud"
+_NOMES_CORRETOS = {
+    "cloud": "Claude", "claude": "Claude",
+    "cloud code": "Claude Code", "claude code": "Claude Code",
+}
+
+
+def corrigir_nome_app(nome: str) -> str:
+    return _NOMES_CORRETOS.get(" ".join(nome.lower().split()), nome)
+
+
 def extrair_app(comando: str) -> str | None:
     """Nome do app quando a frase inteira é um pedido para abrir algo"""
     texto = " ".join(re.sub(r"[.,!?]", " ", comando.lower()).split())
@@ -63,7 +74,7 @@ def extrair_app(comando: str) -> str | None:
     # Frases longas costumam pedir mais do que abrir um app
     if len(palavras) > 5 or _NAO_SAO_APPS & set(palavras):
         return None
-    return pedido["nome"]
+    return corrigir_nome_app(pedido["nome"])
 
 
 def avisar_nao_encontrado(nome: str) -> str:

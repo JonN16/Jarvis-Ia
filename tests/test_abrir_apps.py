@@ -63,10 +63,14 @@ class TesteAppFinder(unittest.TestCase):
     def test_acha_no_menu_iniciar(self):
         self.assertEqual(self._abriu("claude"), r"shell:AppsFolder\Claude_abc!Claude")
 
-    def test_cloud_abre_o_claude_se_nao_houver_um_cloud(self):
-        self.assertEqual(self._abriu("cloud"), r"shell:AppsFolder\Claude_abc!Claude")
-        self.finder._menu_iniciar["Cloud"] = "cloud-de-verdade"
-        self.assertEqual(self._abriu("cloud"), "cloud-de-verdade")
+    def test_claude_e_claude_code_sao_programas_diferentes(self):
+        self.which.side_effect = {"claude": r"C:\bin\claude.EXE"}.get
+        self.assertEqual(self._abriu("Claude"), r"shell:AppsFolder\Claude_abc!Claude")
+        self.assertEqual(self._abriu("Claude Code"), r"C:\bin\claude.EXE")
+
+    def test_path_serve_quando_nao_esta_no_menu(self):
+        self.which.side_effect = {"calc": r"C:\calc.exe"}.get
+        self.assertEqual(self._abriu("calculator"), r"C:\calc.exe")
 
     def test_nao_abre_app_parecido(self):
         for nome in ["claudia", "microsoft word", "obsidian", "jogo", ""]:
@@ -123,21 +127,28 @@ class TesteCiclo(unittest.TestCase):
         self.pensar.return_value = {"acao": acao, "parametro": parametro, "resposta": resposta}
 
     def test_abre_direto_sem_a_ia(self):
-        self.assertEqual(self._dizer("abrir o aplicativo claude"), ["Abrindo claude"])
-        self.abrir_app.assert_called_once_with("claude")
+        self.assertEqual(self._dizer("abrir o aplicativo claude"), ["Abrindo Claude"])
+        self.abrir_app.assert_called_once_with("Claude")
         self.pensar.assert_not_called()
+
+    def test_cloud_code_abre_o_claude_code_e_nao_o_vscode(self):
+        self.assertEqual(self._dizer("abrir cloud code"), ["Abrindo Claude Code"])
+        self.abrir_app.assert_called_once_with("claude code")
+        self.abrir_app.reset_mock()
+        self.assertEqual(self._dizer("abrir vs code"), ["Abrindo Visual Studio Code"])
+        self.abrir_app.assert_called_once_with("vscode")
 
     def test_ia_diz_que_abriu_sem_abrir(self):
         self.abrir_app.return_value = False
         self._ia("falar")
         fala, = self._dizer("abrir cloud")
-        self.assertIn("Não consegui abrir cloud", fala)
+        self.assertIn("Não consegui abrir Claude", fala)
 
     def test_ia_escolhe_app_que_nao_existe(self):
         self.abrir_app.return_value = False
         self._ia("abrir_app", "cloud", "Abrindo o aplicativo Cloud.")
         fala, = self._dizer("abrir o aplicativo cloud")
-        self.assertIn("Não consegui abrir cloud", fala)
+        self.assertIn("Não consegui abrir Claude", fala)
         self.mocks["services.gemini_service"].corrigir_ultima_resposta.assert_called_once_with(
             "Abrindo o aplicativo Cloud.", fala)
 
@@ -182,7 +193,8 @@ class TesteCiclo(unittest.TestCase):
 class TesteExtrairApp(unittest.TestCase):
     def test_pedidos(self):
         for frase, app in [
-            ("Abrir Cloud", "cloud"), ("abrir o aplicativo cloud", "cloud"),
+            ("Abrir Cloud", "Claude"), ("abrir o aplicativo cloud", "Claude"),
+            ("abrir cloud code", "Claude Code"),
             ("jarvis, abre a steam por favor", "steam"), ("abre o programa do itaú", "itaú"),
             ("você pode abrir o photoshop pra mim", "photoshop"),
             ("iniciar o jogo minecraft", "minecraft"), ("executar programa paint", "paint"),
