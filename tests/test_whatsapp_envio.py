@@ -7,6 +7,8 @@ import importlib
 import sys
 import unittest
 from unittest.mock import MagicMock, patch
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 class WhatsAppSimulado:
@@ -17,6 +19,7 @@ class WhatsAppSimulado:
         self.aberta = aberta
         self.defeitos = defeitos
         self.busca = ""
+        self.busca_ampla = False
         self.rascunho = defeitos.get("rascunho", "")
         self.antes_de_colar = None
         self.foco = "mensagem" if aberta else None
@@ -52,7 +55,7 @@ class WhatsAppSimulado:
         elif teclas == "enter" and self.foco == "busca" and self.defeitos.get("precisa_da_seta"):
             pass
         elif teclas == "enter" and self.foco in ("busca", "resultado"):
-            achadas = [c for c in self.conversas if self.busca.lower() in c.lower()]
+            achadas = [c for c in self.conversas if self.busca_ampla or self.busca.lower() in c.lower()]
             if achadas:
                 self.aberta, self.foco = achadas[0], "mensagem"
         elif teclas == "enter" and self.foco == "mensagem" and not self.defeitos.get("enter_falha"):
@@ -76,6 +79,9 @@ class TesteEnvio(unittest.TestCase):
             sys.modules.pop(nome, None)
             self.addCleanup(sys.modules.pop, nome, None)
         self.servico = importlib.import_module("services.whatsapp_service")
+        pasta = TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.servico._ARQUIVO_CONVERSAS = Path(pasta.name) / "conversas.json"
         WhatsAppSimulado.Campo = self.servico.Campo
         self.servico.esperar = lambda condicao, _segundos: condicao()
 
@@ -127,6 +133,49 @@ class TesteEnvio(unittest.TestCase):
                 r = self.enviar(janela, contato="João")
                 self.assertEqual(r["confirmar"], "João Pedro")
                 self.assertEqual((janela.enviadas, janela.rascunho), ([], ""))
+
+    def test_contato_salvo_com_outro_nome_pede_confirmacao(self):
+        janela = WhatsAppSimulado(["Lepo Leporino"], nome_no_campo=True)
+        r = self.enviar(janela)
+        self.assertEqual(r["confirmar"], "Lepo Leporino")
+        self.assertEqual((janela.enviadas, janela.rascunho), ([], ""))
+
+    def test_lembra_da_conversa_confirmada(self):
+        self.servico.controlar_whatsapp("lembrar_conversa", contato="Lepo Lepo", conversa="Lepinho ❤️")
+        for conversa, enviou in (("Lepinho ❤️", True), ("Lepinho 🐱", False), ("Chefe", False)):
+            with self.subTest(conversa=conversa):
+                janela = WhatsAppSimulado([conversa], nome_no_campo=True)
+                janela.busca_ampla = True
+                r = self.enviar(janela)
+                self.assertEqual(r["sucesso"], enviou)
+                self.assertEqual(r.get("confirmar"), None if enviou else conversa)
+                self.assertEqual(len(janela.enviadas), int(enviou))
+
+    def test_arquivo_de_conversas_estragado_nao_impede_o_envio(self):
+        self.servico._ARQUIVO_CONVERSAS.write_text("{", encoding="utf-8")
+        self.assertTrue(self.enviar(WhatsAppSimulado(["Lepo Lepo"]))["sucesso"])
+
+    def test_teste_sem_envio_percorre_tudo(self):
+        for resposta, mensagem in (("s", None), ("n", "Parei aqui")):
+            with self.subTest(resposta=resposta):
+                self.servico._ARQUIVO_CONVERSAS.unlink(missing_ok=True)
+                janela = WhatsAppSimulado(["Lepinho"], nome_no_campo=True)
+                janela.busca_ampla = True
+                self.servico.JanelaWhatsApp = lambda **_: janela
+                with patch("builtins.input", return_value=resposta), patch("builtins.print") as mostrar, \
+                        patch.object(self.servico.sys, "stdout", MagicMock()):
+                    if mensagem:
+                        with self.assertRaisesRegex(SystemExit, mensagem):
+                            self.servico._main(["Lepo Lepo"])
+                    else:
+                        self.servico._main(["Lepo Lepo"])
+                        self.assertIn("Tudo certo", mostrar.call_args.args[0])
+                self.assertEqual((janela.enviadas, janela.rascunho), ([], ""))
+
+    def test_nome_com_letras_enfeitadas(self):
+        janela = WhatsAppSimulado(["\U0001d4db\U0001d4ee\U0001d4f9\U0001d4f8 Lepo"], nome_no_campo=True)
+        janela.busca_ampla = True
+        self.assertTrue(self.enviar(janela)["sucesso"])
 
     def test_nunca_envia_na_duvida(self):
         casos = {

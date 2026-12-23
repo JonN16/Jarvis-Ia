@@ -394,12 +394,19 @@ def enviar_whatsapp(contato: str, mensagem: str) -> dict:
         return {
             "acao": "aguardar",
             "tipo": "whatsapp_confirmar",
-            "contato": r["confirmar"],
+            "contato": contato,
+            "conversa": r["confirmar"],
             "mensagem": mensagem,
             "resposta": r["mensagem"],
         }
     # "envio" permite refazer um pedido que foi montado em mais de uma fala
     return {"acao": "falar", "parametro": "", "resposta": r["mensagem"], "envio": (contato, mensagem)}
+
+
+def confirmar_conversa_whatsapp(contato: str, conversa: str, mensagem: str) -> dict:
+    """O usuário disse que a conversa achada é a certa: guarda isso e envia"""
+    controlar_whatsapp("lembrar_conversa", contato=contato, conversa=conversa)
+    return enviar_whatsapp(contato, mensagem)
 
 
 def _enviar_ou_perguntar(contato: str | None, mensagem: str | None) -> dict:
