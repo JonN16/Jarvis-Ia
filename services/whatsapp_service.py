@@ -26,7 +26,10 @@ def _normalizar(texto: str) -> str:
 
 
 def _mesmo_texto(a: str, b: str) -> bool:
-    return " ".join(a.split()) == " ".join(b.split())
+    """Ignora espaços e caracteres invisíveis, que o WhatsApp põe no campo vazio"""
+    def visivel(texto):
+        return " ".join("".join(c for c in texto if unicodedata.category(c) != "Cf").split())
+    return visivel(a) == visivel(b)
 
 
 # ------------------------------------------------------------------
@@ -42,7 +45,8 @@ def _titulo_da_conversa(campo: Campo, contato: str) -> str | None:
     """O nome da conversa aberta, ou None se ela não parece ser do contato"""
     m = _RE_NOME_DO_CAMPO.match(campo.nome)
     # Se o próprio campo diz de quem é a conversa, ele vale mais que o cabeçalho
-    nomes = [m[1]] if m else campo.cabecalho
+    # "para o João": o artigo pode ser do WhatsApp ou parte do nome
+    nomes = [re.sub(r"^[oa] ", "", m[1]), m[1]] if m else campo.cabecalho
     procurado = _normalizar(contato)
     for nome in nomes:
         if _normalizar(nome) == procurado:
@@ -91,7 +95,15 @@ def _abrir_conversa(janela, contato: str) -> str:
     if not _busca_preenchida():
         raise _Parar(_NAO_CONFERI)
     janela.teclar("enter")
-    if not esperar(lambda: _campo_de_mensagem(janela), 5):
+    if not esperar(lambda: _campo_de_mensagem(janela), 3) and _campo_de_busca(janela):
+        # O Enter não abriu o primeiro resultado: escolhe com a seta
+        janela.teclar("down")
+        esperar(lambda: False, 0.5)
+        # Num campo de mensagem, este Enter enviaria um rascunho
+        if not _campo_de_mensagem(janela):
+            janela.teclar("enter")
+    if not esperar(lambda: _campo_de_mensagem(janela), 4):
+        print("[WhatsApp] Parei: nenhuma conversa recebeu o cursor depois da busca")
         raise _Parar(f"Não achei uma conversa com {contato} no WhatsApp. Não enviei nada.")
 
     def _titulo():

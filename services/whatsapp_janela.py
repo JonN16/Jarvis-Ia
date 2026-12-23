@@ -23,6 +23,7 @@ _CAMINHOS = [
     os.path.join(_LOCAL, "Programs", "WhatsApp", "WhatsApp.exe"),
 ]
 
+_DESCENDENTES = 4  # TreeScope_Descendants, da API de acessibilidade do Windows
 _MINIMIZAR = 6
 _RESTAURAR = 9
 
@@ -106,8 +107,8 @@ class JanelaWhatsApp:
         if not self.em_primeiro_plano():
             return None
         try:
-            controle = self._ui.GetFocusedControl()
-            if not controle or controle.ControlTypeName not in ("EditControl", "ComboBoxControl"):
+            controle = self._campo_com_cursor()
+            if not controle:
                 return None
             texto = self._ler(controle)
             janela = self._ui.ControlFromHandle(self._hwnd).BoundingRectangle
@@ -119,6 +120,18 @@ class JanelaWhatsApp:
         except Exception as e:  # a página pode mudar durante a leitura
             print(f"[WhatsApp] Não consegui ler o campo: {type(e).__name__}")
             return None
+
+    def _campo_com_cursor(self):
+        # GetFocusedControl devolve só o painel que hospeda a página do WhatsApp,
+        # então o campo é procurado dentro da janela
+        ui = self._ui
+        automacao = ui.uiautomation._AutomationClient.instance().IUIAutomation
+        condicao = automacao.CreateAndCondition(
+            automacao.CreatePropertyCondition(ui.PropertyId.ControlTypeProperty, ui.ControlType.EditControl),
+            automacao.CreatePropertyCondition(ui.PropertyId.HasKeyboardFocusProperty, True))
+        janela = ui.ControlFromHandle(self._hwnd)
+        achado = janela.Element.FindFirst(_DESCENDENTES, condicao)
+        return ui.Control.CreateControlFromElement(achado)
 
     def _ler(self, controle) -> str | None:
         padrao = controle.GetPattern(self._ui.PatternId.TextPattern)
