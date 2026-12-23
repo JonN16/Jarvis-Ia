@@ -10,6 +10,7 @@ import random
 import re
 import time
 import unicodedata
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import requests
@@ -133,6 +134,24 @@ def _simplificar(texto: str) -> str:
     return " ".join(re.findall(r"\w+", "".join(c for c in sem_acento if unicodedata.category(c) != "Mn")))
 
 
+_SEM_PESO = set("a o as os e de da do das dos na no em um uma que eu me the of and to in la el y".split())
+
+
+def _parecidas(a: str, b: str) -> bool:
+    return SequenceMatcher(None, a, b).ratio() >= 0.75
+
+
+def _palavras_achadas(pedido: str, texto: str) -> tuple[int, int]:
+    """
+    Quantas palavras do pedido aparecem no texto, e quantas eram. Aceita
+    pequenas diferenças, porque a voz troca letras ("metálica" por "Metallica").
+    """
+    todas = _simplificar(pedido).split()
+    palavras = [p for p in todas if p not in _SEM_PESO] or todas
+    no_texto = _simplificar(texto).split()
+    return sum(any(_parecidas(p, t) for t in no_texto) for p in palavras), len(palavras)
+
+
 def _descrever(musica: dict) -> str:
     artistas = musica.get("artists")  # podcasts não têm artista
     return f"{musica['name']}, de {artistas[0]['name']}" if artistas else musica["name"]
@@ -144,24 +163,30 @@ def _tocando_agora(sp) -> dict | None:
     return estado if estado and estado["is_playing"] else None
 
 
+def _escolher_musica(musicas: list, nome: str) -> dict:
+    """
+    A primeira música que tem algo do que foi pedido. O Spotify sempre devolve
+    alguma coisa, mesmo sem relação, e é melhor avisar do que tocar outra.
+    """
+    for musica in musicas:
+        artistas = " ".join(a["name"] for a in musica["artists"])
+        if _palavras_achadas(nome, f"{musica['name']} {artistas}")[0]:
+            return musica
+    raise ErroSpotify(f"Não encontrei {nome} no Spotify.")
+
+
 def _buscar_musica(sp, nome: str) -> dict:
-    musicas = sp.search(q=nome, type="track", limit=1)["tracks"]["items"]
-    if not musicas:
-        raise ErroSpotify(f"Não encontrei {nome} no Spotify.")
-    return musicas[0]
+    return _escolher_musica(sp.search(q=nome, type="track", limit=5)["tracks"]["items"], nome)
 
 
 def _tocar_musica(sp, nome: str) -> str:
     achados = sp.search(q=nome, type="track,artist", limit=5)
     for artista in achados["artists"]["items"]:
-        if _simplificar(artista["name"]) == _simplificar(nome):
+        if SequenceMatcher(None, _simplificar(artista["name"]), _simplificar(nome)).ratio() >= 0.85:
             _iniciar(sp, context_uri=artista["uri"])
             return f"Tocando {artista['name']}"
 
-    musicas = achados["tracks"]["items"]
-    if not musicas:
-        raise ErroSpotify(f"Não encontrei {nome} no Spotify.")
-    musica = musicas[0]
+    musica = _escolher_musica(achados["tracks"]["items"], nome)
     # Dentro do álbum, para o som não acabar junto com a música
     _iniciar(sp, context_uri=musica["album"]["uri"], offset={"uri": musica["uri"]})
     return f"Tocando {_descrever(musica)}"
@@ -189,16 +214,41 @@ def _tocar_curtidas(sp) -> str:
     return "Tocando suas músicas curtidas"
 
 
+def _minhas_playlists(sp) -> list:
+    playlists = []
+    for inicio in range(0, 500, 50):
+        pagina = sp.current_user_playlists(limit=50, offset=inicio)
+        playlists += [p for p in pagina["items"] if p]
+        if not pagina["next"]:
+            break
+    return playlists
+
+
+def _escolher_playlist(playlists: list, nome: str) -> dict | None:
+    """A playlist com todas as palavras do pedido; entre várias, a de nome mais próximo"""
+    achadas = []
+    for playlist in playlists:
+        tem, total = _palavras_achadas(nome, playlist["name"])
+        if total and tem == total:
+            achadas.append(playlist)
+    return max(achadas, default=None, key=lambda p: SequenceMatcher(
+        None, _simplificar(p["name"]), _simplificar(nome)).ratio())
+
+
 def _tocar_playlist(sp, nome: str) -> str:
-    procurado = _simplificar(nome)
-    minhas = [p for p in sp.current_user_playlists(limit=50)["items"] if p]
-    achadas = [p for p in minhas if procurado in _simplificar(p["name"])]
-    if not achadas:
-        achadas = [p for p in sp.search(q=nome, type="playlist", limit=5)["playlists"]["items"] if p]
-    if not achadas:
-        raise ErroSpotify(f"Não encontrei a playlist {nome}.")
-    _iniciar(sp, context_uri=achadas[0]["uri"])
-    return f"Tocando a playlist {achadas[0]['name']}"
+    playlist = _escolher_playlist(_minhas_playlists(sp), nome)
+    dono = ""
+    if not playlist:
+        achadas = sp.search(q=nome, type="playlist", limit=10)["playlists"]["items"]
+        playlist = _escolher_playlist([p for p in achadas if p], nome)
+        if not playlist:
+            raise ErroSpotify(f"Não encontrei a playlist {nome}. "
+                              "As que o próprio Spotify cria para você não aparecem para mim.")
+        # Deixa claro que não é uma playlist da pessoa
+        autor = (playlist.get("owner") or {}).get("display_name")
+        dono = f", de {autor}" if autor else ""
+    _iniciar(sp, context_uri=playlist["uri"])
+    return f"Tocando a playlist {playlist['name']}{dono}"
 
 
 def _pausar(sp) -> str:

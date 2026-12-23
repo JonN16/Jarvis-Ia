@@ -90,7 +90,11 @@ class TesteFrases(unittest.TestCase):
             ("adicionar na fila do spotify a música metallica", ("queue", "metallica")),
             ("tocar minhas curtidas no spotify", ("liked",)),
             ("tocar playlist festa boa no spotify", ("playlist", "festa boa")),
-            ("tocar playlist no spotify", ("liked",)),
+            ("coloca a música mix amor playlist no spotify", ("playlist", "mix amor")),
+            ("colocar playlist mix amor", ("playlist", "mix amor")),
+            ("colocar playlist no spotify mix amor", ("playlist", "mix amor")),
+            ("toca a minha playlist de treino", ("playlist", "treino")),
+            ("tocar playlist no spotify", ("playlist", None)),
         ]:
             with self.subTest(frase):
                 self._pedir(frase)
@@ -174,10 +178,37 @@ class TesteApi(unittest.TestCase):
         self.assertEqual(self._pedir("current")[1], "Está tocando Enter Sandman, de Metallica")
 
     def test_playlist_minha_antes_da_busca(self):
-        self.sp.current_user_playlists.return_value = {"items": [None, {"name": "Treino Pesado", "uri": "u1"}]}
-        self.assertEqual(self._pedir("playlist", "treino"), (True, "Tocando a playlist Treino Pesado"))
-        self._achados(playlists=[None, {"name": "Festa", "uri": "u2"}])
-        self.assertEqual(self._pedir("playlist", "festa"), (True, "Tocando a playlist Festa"))
+        self.sp.current_user_playlists.return_value = {
+            "items": [None, {"name": "Treino", "uri": "u0"}, {"name": "Treino Pesado", "uri": "u1"}], "next": None}
+        self.assertEqual(self._pedir("playlist", "treino"), (True, "Tocando a playlist Treino"))
+        self.assertEqual(self._pedir("playlist", "treino pesado"), (True, "Tocando a playlist Treino Pesado"))
+        self._achados(playlists=[None, {"name": "Festa", "uri": "u2", "owner": {"display_name": "Ana"}}])
+        self.assertEqual(self._pedir("playlist", "festa"), (True, "Tocando a playlist Festa, de Ana"))
+
+    def test_playlist_nao_encontrada_nao_toca_outra(self):
+        self.sp.current_user_playlists.return_value = {"items": [{"name": "Mix Rock", "uri": "u"}], "next": None}
+        self._achados(playlists=[{"name": "Amor Eterno", "uri": "u2", "owner": {"display_name": "Ana"}}])
+        sucesso, mensagem = self._pedir("playlist", "mix amor")
+        self.assertFalse(sucesso)
+        self.assertIn("Não encontrei a playlist mix amor", mensagem)
+        self.sp.start_playback.assert_not_called()
+
+    def test_playlist_depois_da_primeira_pagina(self):
+        self.sp.current_user_playlists.side_effect = [
+            {"items": [], "next": "mais"}, {"items": [{"name": "Mix Amor", "uri": "u"}], "next": None}]
+        self.assertEqual(self._pedir("playlist", "mix amor"), (True, "Tocando a playlist Mix Amor"))
+
+    def test_musica_sem_relacao_com_o_pedido_nao_toca(self):
+        outra = {**SANDMAN, "name": "Todo Amor do Mundo", "artists": [{"name": "Ferrugem"}]}
+        vagalumes = {**SANDMAN, "name": "Vagalumes", "artists": [{"name": "POLLO"}]}
+        self._achados([outra])
+        self.assertIn("Não encontrei", self._pedir("play", "que eu pedi a um tempo atrás")[1])
+        self.sp.start_playback.assert_not_called()
+        self._achados([outra, vagalumes])
+        self.assertEqual(self._pedir("play", "vou caçar mais de um milhão de vagalumes")[1],
+                         "Tocando Vagalumes, de POLLO")
+        self._achados([SANDMAN])
+        self.assertTrue(self._pedir("play", "metálica")[0])
 
     def test_outros_controles(self):
         self.assertEqual(self._pedir("pause")[1], "O Spotify não está tocando nada")

@@ -130,7 +130,7 @@ _RE_DEPOIS_DO_NOME = re.compile(r"(?:[\s,]+(?:por favor|pra mim|para mim|aí|ago
 _RE_TOCAR = re.compile(
     r"(?:jarvis,? )?(?:por favor,? )?(?:(?:você )?(?:pode|consegue) |eu quero |quero |queria )?"
     r"(?!.*\b(?:fila|youtube|vídeo|alarme|campainha)\b)"
-    rf"(?:(?:tocar|toca|toque)\b|(?:{_VERBOS_TOCAR}) (?:uma |a |umas )?m[úu]sicas?\b)"
+    rf"(?:(?:tocar|toca|toque)\b|(?:{_VERBOS_TOCAR}) (?:uma |a |umas |minha |a minha )?(?:m[úu]sicas?|playlist)\b)"
 )
 
 
@@ -154,10 +154,16 @@ def extrair_musica_da_fila(comando):
     return extrair_musica("tocar " + resto)
 
 
+_RE_PLAYLIST = re.compile(r"\b(?:playlists?|lista de reprodução|lista de m[uú]sicas)\b")
+
+
 def extrair_nome_playlist(comando):
-    """O que vem depois de "playlist" no pedido, ou None"""
-    partes = re.split(r"\b(?:playlist|lista de reprodução|lista de m[uú]sicas)\b", comando.lower(), maxsplit=1)
-    return extrair_musica("tocar " + partes[1]) if len(partes) > 1 else None
+    """O nome em "tocar playlist treino" ou "coloca a música treino playlist", ou None"""
+    partes = _RE_PLAYLIST.split(comando.lower(), maxsplit=1)
+    if len(partes) < 2:
+        return None
+    depois = re.sub(r"^\s*(?:chamada|com o nome)\b", "", partes[1])
+    return extrair_musica("tocar " + depois) or extrair_musica(re.sub(r"\bminhas?\b", "", partes[0]))
 
 
 def extrair_acao_spotify(comando):
@@ -717,12 +723,8 @@ def processar_comando(comando):
             return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
 
         # Playlist específica
-        if any(w in comando_lower for w in ["playlist", "lista de reprodução", "lista de musicas", "lista de músicas"]):
-            nome_playlist = extrair_nome_playlist(comando)
-            if nome_playlist:
-                resultado = controlar_spotify("playlist", nome_playlist)
-            else:
-                resultado = controlar_spotify("liked")  # sem nome = curtidas
+        if _RE_PLAYLIST.search(comando_lower):
+            resultado = controlar_spotify("playlist", extrair_nome_playlist(comando))
             return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
         if _RE_PEDIDO_MUSICA.search(comando_lower):
             musica = extrair_musica(comando)
