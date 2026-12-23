@@ -255,7 +255,7 @@ class TestePrivacidade(unittest.TestCase):
                 for frase in ("quais minhas notas", "quanto está o dólar"):
                     principal.ouvir.return_value = frase
                     principal.ciclo_de_comando()
-        pesquisar.assert_called_once_with("cotação do dólar hoje")
+        pesquisar.assert_called_once_with("cotação do dólar hoje", False)
         self.assertEqual(consultar.call_count, 2)
         # Só as mensagens: as instruções citam "quais minhas notas" como exemplo de comando
         enviado = str([chamada.args[0] for chamada in consultar.call_args_list])

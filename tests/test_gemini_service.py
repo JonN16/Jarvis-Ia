@@ -71,9 +71,9 @@ class TesteGemini(unittest.TestCase):
         self.assertEqual([c["role"] for c in conteudo], ["user", "model", "user"])
         self.assertEqual(conteudo[0]["parts"][0]["text"], "qual a capital da França")
 
-    def _pesquisar(self, achados):
+    def _pesquisar(self, achados, acao="pesquisar"):
         """Faz uma pergunta em que o Gemini pede uma pesquisa antes de responder"""
-        respostas = [{"acao": "pesquisar", "parametro": "cotação do dólar hoje", "resposta": ""},
+        respostas = [{"acao": acao, "parametro": "cotação do dólar hoje", "resposta": ""},
                      {"resposta": "O dólar fechou a cinco reais.", "acao": "abrir_site"}]
 
         def servidor(pedido):
@@ -85,7 +85,7 @@ class TesteGemini(unittest.TestCase):
                 httpx_client=httpx2.Client(transport=httpx2.MockTransport(servidor))))
         with patch.object(self.gemini, "pesquisar", return_value=achados) as pesquisar:
             resultado = self.gemini.pensar("quanto está o dólar", "gosta de jogos")
-        pesquisar.assert_called_once_with("cotação do dólar hoje")
+        pesquisar.assert_called_once_with("cotação do dólar hoje", acao == "pesquisar_recente")
         return resultado
 
     def test_pesquisa_na_internet_e_responde(self):
@@ -100,6 +100,9 @@ class TesteGemini(unittest.TestCase):
         self.assertEqual(self.gemini.obter_historico(), [
             {"role": "user", "content": "quanto está o dólar"},
             {"role": "assistant", "content": "O dólar fechou a cinco reais."}])
+
+    def test_pesquisa_so_o_que_e_recente(self):
+        self.assertEqual(self._pesquisar("- achado", "pesquisar_recente")["acao"], "falar")
 
     def test_pesquisa_sem_resultado_avisa(self):
         self.assertIn("não encontrei", self._pesquisar("")["resposta"])
