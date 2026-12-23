@@ -6,7 +6,7 @@
 - [x] Integração com o Gemini
 - [x] Comandos rápidos
 - [x] Sistema de memória
-- [ ] Testes unitários
+- [x] Testes unitários
   - [x] Reconhecimento dos comandos de voz (`python -m pytest`)
   - [ ] Funções internas dos serviços
 
@@ -18,22 +18,19 @@
   pip install openai-whisper
   ```
 - [x] **Ativação por voz** - Detectar "hey jarvis" no próprio computador (openWakeWord)
-- [ ] **Áudio de Qualidade** - Melhorar síntese de voz
-  ```bash
-  pip install elevenlabs
-  ```
+- [x] **Áudio de Qualidade** - Voz neural Piper, no próprio computador
 
 ### Integração com APIs
-- [ ] **Spotify Web API**
+- [x] **Spotify Web API**
   - Controlar reprodução
-  - Ver próximas músicas
-  - Criar playlists
+  - Adicionar à fila
+  - Tocar playlists
 
-- [ ] **OpenWeather API**
+- [x] **Previsão do tempo** (Open-Meteo, que não pede chave)
   - Previsão do tempo
   - Condições atuais
 
-- [ ] **NewsAPI**
+- [x] **Notícias** (canais RSS do G1, sem chave)
   - Notícias em tempo real
   - Briefing matinal
 
@@ -49,9 +46,8 @@
   from pycaw.pycaw import AudioUtilities
   ```
 
-- [ ] **Agendamento de Tarefas**
-  - Recordatórios
-  - Automações agendadas
+- [x] **Agendamento de Tarefas**
+  - Lembretes, alarmes e timers, com repetição diária ou semanal
 
 ### Memória & Contexto
 - [ ] **Banco de Dados SQLite**
@@ -177,7 +173,7 @@ pip install sentence-transformers
 ## 🛣️ Como Começar com as Melhorias
 
 ### Melhorias Fáceis (1-2 horas)
-1. Editar `core/brain.py` - adicionar mais comandos rápidos
+1. Editar `core/rapidos/` - adicionar mais comandos rápidos
 2. Editar `config.py` - customizar valores
 3. Editar `services/app_finder.py` - adicionar mais apps
 
