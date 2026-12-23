@@ -20,6 +20,7 @@ _SIMULADOS = [
     "services.app_finder", "services.spotify_service", "services.obsidian_service",
     "services.system_service", "services.windows_service",
     "services.whatsapp_service", "services.gemini_service",
+    "services.lembretes_service", "services.tempo_service", "services.noticias_service",
 ]
 
 
@@ -184,6 +185,9 @@ class TesteCiclo(unittest.TestCase):
         self.abrir_app.return_value = False
         self.mocks["services.windows_service"].encerrar_processo_janela.return_value = (True, "ok")
         self.mocks["services.obsidian_service"].criar_nota.return_value = (True, "ok")
+        self.mocks["services.system_service"].controlar_sistema.return_value = {"mensagem": "ok"}
+        for servico, funcao in [("lembretes", "listar"), ("tempo", "prever"), ("noticias", "manchetes")]:
+            getattr(self.mocks[f"services.{servico}_service"], funcao).return_value = "ok"
         for _, frases in COMANDOS:
             for frase in frases:
                 with self.subTest(frase=frase):

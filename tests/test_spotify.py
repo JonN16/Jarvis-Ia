@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 _SERVICOS = [
     "services.app_finder", "services.spotify_service", "services.obsidian_service",
     "services.system_service", "services.windows_service", "services.whatsapp_service",
+    "services.lembretes_service", "services.tempo_service", "services.noticias_service",
 ]
 
 SANDMAN = {"name": "Enter Sandman", "uri": "spotify:track:1", "artists": [{"name": "Metallica"}],

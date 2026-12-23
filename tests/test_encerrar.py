@@ -22,6 +22,7 @@ _SIMULADOS = [
     "services.obsidian_service", "services.system_service",
     "services.windows_service", "services.whatsapp_service",
     "services.gemini_service", "ui.interface", "core.wake_word",
+    "services.lembretes_service", "services.tempo_service", "services.noticias_service",
 ]
 _REAIS = ["main", "core.actions", "core.ativacao", "core.brain", "core.listener", "core.voice", "core.memory"]
 
