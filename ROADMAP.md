@@ -7,6 +7,8 @@
 - [x] Comandos rápidos
 - [x] Sistema de memória
 - [ ] Testes unitários
+  - [x] Reconhecimento dos comandos de voz (`python -m pytest`)
+  - [ ] Funções internas dos serviços
 
 ## 🚀 Fase 2: Recursos Avançados (Próximas)
 

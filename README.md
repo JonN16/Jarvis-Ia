@@ -24,6 +24,7 @@ jarvis_projeto/
 ├── main.py                 # Entrada principal
 ├── config.py              # Configurações
 ├── requirements.txt       # Dependências
+├── requirements-dev.txt   # Dependências para rodar os testes
 ├── app_scanner.py        # Scanner de aplicativos instalados
 │
 ├── core/
@@ -42,8 +43,10 @@ jarvis_projeto/
 │   ├── windows_service.py # Controle de janelas e processos
 │   └── system_service.py # Controle do sistema
 │
-└── ui/
-    └── interface.py      # Interface gráfica
+├── ui/
+│   └── interface.py      # Interface gráfica
+│
+└── tests/                # Testes automatizados
 ```
 
 ## 🚀 Como Usar
@@ -85,6 +88,22 @@ Diga "**jarvis**" para ativar e então seu comando:
 - "jarvis abre chrome" - Abre o navegador
 - "jarvis qual é sua cor favorita?" - Conversa com IA
 - "jarvis encerrar" - Desliga o assistente
+
+## 🧪 Testes
+
+Os testes simulam todos os serviços externos, então rodam em qualquer sistema, sem Windows, microfone, Spotify ou Ollama. Não é preciso instalar o `requirements.txt`, apenas o pytest (uma única vez):
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+Para rodar tudo:
+
+```bash
+python -m pytest
+```
+
+Os casos exibidos como `xfailed` são falhas já conhecidas do código, descritas em `tests/test_falhas_conhecidas.py`.
 
 ## ⚙️ Configurações
 
