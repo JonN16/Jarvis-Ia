@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.ultimo_comando import eh_sim, interpretar  # noqa: E402
+from tests.apoio import da_ia  # noqa: E402
 
 _SIMULADOS = [
     "pyautogui", "keyboard", "config", "core.listener", "core.voice", "core.memory",
@@ -117,6 +118,7 @@ class TesteRefazer(unittest.TestCase):
         self.main = importlib.import_module("main")
         self.gemini = self.mocks["services.gemini_service"]
         self.pensar = self.gemini.pensar
+        self.gemini.repensar.return_value = None
         self.abrir_app = self.mocks["services.app_finder"].abrir_app
         self.sistema = self.mocks["services.system_service"].controlar_sistema
         self.whatsapp = self.mocks["services.whatsapp_service"].controlar_whatsapp
@@ -134,7 +136,7 @@ class TesteRefazer(unittest.TestCase):
         return self.falas[1:]
 
     def _ia(self, acao, resposta="Certo.", parametro=""):
-        return {"acao": acao, "parametro": parametro, "resposta": resposta}
+        return da_ia(acao, parametro, resposta)
 
     def test_refaz_o_que_falhou_sem_passar_pela_ia(self):
         self.abrir_app.side_effect = [False, True]

@@ -4,6 +4,7 @@ import re
 
 import pyautogui
 
+from core.conversa import pergunta_o_que_toca
 from core.rapidos.respostas import abrir_e_avisar, dizer
 from services.spotify_service import buscar_musica, controlar_spotify
 
@@ -87,8 +88,15 @@ def extrair_acao_spotify(comando):
     return None, None
 
 
+def pede_musica(texto: str) -> bool:
+    """Se a frase é mesmo sobre o que tocar, e não só cita o Spotify"""
+    return pergunta_o_que_toca(texto) or _RE_TOCAR.match(texto) is not None
+
+
 def controlar_musica(comando, texto):
     """Pedidos que citam o Spotify ou pedem para tocar algo"""
+    if pergunta_o_que_toca(texto):
+        return dizer(controlar_spotify("current", None)["mensagem"])
     pede_para_tocar = _RE_TOCAR.match(texto)
     if "spotify" in texto or pede_para_tocar:
         # O nome da música pode ter palavras como "voltar" ou "parar"

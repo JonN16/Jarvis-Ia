@@ -2,6 +2,7 @@
 
 import re
 
+from core.datas import extrair_duracao
 from core.rapidos.respostas import dizer
 from services.system_service import controlar_sistema
 
@@ -85,7 +86,9 @@ def controlar_computador(comando, texto):
     # Desligar
     if any(w in texto for w in ["desligar o computador", "desligar pc", "desligue o pc", "desligue o computador"]):
         numeros = re.findall(r"\d+", texto)
-        delay = numeros[0] if numeros else 10
+        # "Em 30 minutos" são 1800 segundos; só "em 30" são 30
+        duracao, _ = extrair_duracao(texto, exigir_prefixo=False)
+        delay = str(round(duracao.total_seconds())) if duracao else numeros[0] if numeros else 10
         r = controlar_sistema("desligar", delay)
         return dizer(r["mensagem"])
 

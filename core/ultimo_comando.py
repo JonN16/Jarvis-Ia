@@ -4,8 +4,9 @@ refazer. Fica só na memória do programa e não é enviada ao Gemini.
 """
 
 import re
+import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -22,6 +23,7 @@ class Registro:
     playlist: str | None = None
     # True quando ele voltou a uma música ou playlist pedida antes
     retomada: bool = False
+    hora: float = field(default_factory=time.monotonic)
 
     def nome(self, tipo: str) -> str | None:
         """Nome do que tocou, se for do tipo "musica" ou "playlist\""""

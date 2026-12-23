@@ -8,7 +8,7 @@ import pytest
 @pytest.mark.parametrize("frase, app, resposta", [
     ("abrir discord", "discord", "Abrindo Discord"),
     ("abre o chrome", "chrome", "Abrindo Chrome"),
-    ("abrir navegador", "chrome", "Abrindo Chrome"),
+    ("abrir navegador", "opera", "Abrindo Opera"),
     ("abrir vscode", "vscode", "Abrindo Visual Studio Code"),
     ("abrir visual studio", "vscode", "Abrindo Visual Studio Code"),
     ("abrir calculadora", "calculator", "Abrindo Calculadora"),
@@ -108,6 +108,8 @@ def test_volume(servicos, frase, chamada):
     ("que horas são", ("hora_data",)),
     ("desligar o computador", ("desligar", 10)),
     ("desligar o computador em 30", ("desligar", "30")),
+    ("desligar o computador em 30 minutos", ("desligar", "1800")),
+    ("desligar o computador em 45 segundos", ("desligar", "45")),
     ("reiniciar o computador", ("reiniciar",)),
     ("cancelar desligamento", ("cancelar_desligamento",)),
     ("suspender", ("suspender",)),

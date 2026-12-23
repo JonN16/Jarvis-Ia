@@ -19,13 +19,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from services import modos_service  # noqa: E402
-from tests.apoio import esquecer_modulos  # noqa: E402
+from tests.apoio import da_ia, esquecer_modulos  # noqa: E402
 
 # Bibliotecas que os serviços importam; config.py escanearia os programas do PC
 _BIBLIOTECAS = [
     "comtypes", "config", "keyboard", "psutil", "pyautogui", "pycaw", "pycaw.pycaw",
     "pygetwindow", "pyperclip", "uiautomation", "dotenv", "spotipy", "spotipy.oauth2",
-    "spotipy.exceptions", "requests",
+    "spotipy.exceptions", "spotipy.cache_handler", "requests",
 ]
 # Funções usadas pelo cérebro, por módulo de services/
 _FUNCOES = {
@@ -36,9 +36,10 @@ _FUNCOES = {
     "system_service": ["controlar_sistema"],
     "windows_service": ["controlar_janela", "encerrar_processo_janela"],
     "whatsapp_service": ["controlar_whatsapp"],
-    "lembretes_service": ["criar", "listar", "cancelar", "cancelar_do_modo"],
+    "lembretes_service": ["reiniciar_timer", "criar", "listar", "cancelar", "cancelar_do_modo"],
     "tempo_service": ["prever", "cidade_salva"],
     "noticias_service": ["manchetes"],
+    "navegador_service": ["abertos", "padrao"],
 }
 
 
@@ -84,14 +85,18 @@ def servicos(funcoes_reais, monkeypatch):
                  "controlar_janela", "controlar_whatsapp"):
         simuladas[nome].return_value = {"sucesso": True, "mensagem": f"resposta de {nome}"}
     sim.encerrar_processo_janela.return_value = (True, "processo encerrado")
+    sim.abertos.return_value = ["opera"]
+    sim.padrao.return_value = "opera"
+    sys.modules["services.navegador_service"].NOMES = ("chrome", "edge", "opera")
     sim.criar_nota.return_value = (True, "nota criada")
     sim.buscar_notas.return_value = []
     sim.buscar_aprendizado.return_value = []
     sim.lembrar_preferencia.return_value = {}
-    for nome in ("criar", "listar", "cancelar", "prever", "manchetes"):
+    for nome in ("reiniciar_timer", "criar", "listar", "cancelar", "prever", "manchetes"):
         simuladas[nome].return_value = f"resposta de {nome}"
 
-    sim.acionados = lambda: {nome for nome, s in simuladas.items() if s.called} | {
+    sim.acionados = lambda: {nome for nome, s in simuladas.items()
+                             if s.called and nome not in ("abertos", "padrao")} | {
         nome for nome in ("pyautogui", "webbrowser") if getattr(sim, nome).mock_calls}
     sim.processar = importlib.import_module("core.brain").processar_comando
     sim.contexto = importlib.import_module("core.rapidos.memoria").obter_contexto_obsidian
@@ -109,7 +114,10 @@ def ciclo(servicos, monkeypatch):
     sim = SimpleNamespace(main=main, pensar=main.pensar, controlar_whatsapp=servicos.controlar_whatsapp)
     sim.executar = create_autospec(main.executar)
     monkeypatch.setattr(main, "executar", sim.executar)
-    sim.pensar.return_value = {"acao": "falar", "parametro": "", "resposta": "resposta da IA"}
+    sim.pensar.return_value = da_ia("falar", "", "resposta da IA")
+
+    sim.repensar = main.repensar
+    sim.repensar.return_value = None
 
     def falar_comando(frase):
         main.ouvir.return_value = frase

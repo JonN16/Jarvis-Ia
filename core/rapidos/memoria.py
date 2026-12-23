@@ -104,6 +104,8 @@ def extrair_informacao_aprendizado(comando: str):
 _MAXIMO_PALAVRAS_FATO = 15
 _RE_NAO_E_FATO = re.compile(
     r"^(?:(?:ah|mas|então|na verdade|poxa|cara|olha|ei|ó) )*(?:não|nao|isso|isto|aquilo|ess[ea]|est[ea]|é|sim|assim)\b"
+    r"|\bé (?:muito|bem|tão|meio|mais|menos|legal|difícil|fácil|bom|boa|ruim|ótim[oa]|chat[oa]|complicad[oa]"
+    r"|melhor|pior|verdade|assim|isso|só|que)\b|^será\b"
     r"|\b(?:você|vc|quero|queria|quis|pedi|falei|mandei|avisar|errad[oa]|em vez|melhor)\b"
 )
 
@@ -151,9 +153,17 @@ def extrair_termo_aprendizado(comando):
     return None
 
 
+# "Eu sou o João" diz o nome; "eu sou muito ruim em cálculo", não
+_RE_SOU_FULANO = re.compile(r"(?:(?:jarvis|oi|olá),? )*eu sou [oa] \w+[.!]?")
+
+
 def extrair_nome(comando):
     comando_lower = comando.lower()
-    for trigger in ["meu nome é", "me chamo", "eu sou"]:
+    gatilhos = ["meu nome é", "me chamo"]
+    if _RE_SOU_FULANO.fullmatch(comando_lower.strip()):
+        gatilhos.append("eu sou")
+        comando_lower = re.sub(r"\beu sou [oa] ", "eu sou ", comando_lower)
+    for trigger in gatilhos:
         if trigger in comando_lower:
             pos = comando_lower.find(trigger)
             depois = comando_lower[pos + len(trigger):].strip()
@@ -294,7 +304,9 @@ def consultar_memoria(comando, texto):
             resultados = buscar_aprendizado(termo=termo)
             if resultados:
                 return dizer(f"Sei que: {'; '.join(resultados[:3])}")
-            return dizer(f"Não tenho informações sobre '{termo}'")
+            # "Me fale sobre buracos negros" é conversa, e não uma pergunta sobre as anotações
+            if any(w in texto for w in ["o que você lembra de", "o que você aprendeu sobre"]):
+                return dizer(f"Não lembro de nada sobre {termo}.")
 
     # Consultar preferências
     if any(w in texto for w in ["quem sou eu", "qual meu nome", "o que eu gosto", "meu favorito", "minha preferência"]):

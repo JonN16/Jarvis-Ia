@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import MagicMock, call, patch
 
 from tests.apoio import esquecer_modulos
+from tests.apoio import da_ia  # noqa: E402
 
 _SIMULADOS = [
     "pyautogui", "keyboard",
@@ -224,7 +225,7 @@ class ConfirmaAConversa(BaseJarvis):
         for fala in ["não", "não é ela", "é outra pessoa"]:
             with self.subTest(fala=fala):
                 self.setUp()
-                self.main.pensar.return_value = {"acao": "falar", "parametro": "", "resposta": "ok"}
+                self.main.pensar.return_value = da_ia("falar", "", "ok")
                 self.falar_para_jarvis(fala)
                 self.whatsapp.assert_not_called()
         self.assertIsNone(self.main._estado_pendente)

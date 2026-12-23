@@ -9,7 +9,7 @@ import re
 # processar_comando reconhece cada frase: ao criar um comando, inclua-o aqui.
 COMANDOS = [
     ("abrir aplicativos do computador", ["abrir discord", "abrir calculadora"]),
-    ("fechar aplicativos", ["fechar chrome"]),
+    ("fechar aplicativos", ["fechar discord", "fechar navegador"]),
     ("mandar mensagem no WhatsApp e abrir o WhatsApp",
      ["manda mensagem para Ana dizendo que já cheguei", "abrir whatsapp"]),
     ("passar pedidos ao Muse, o agente da Meta, pelo WhatsApp; a resposta dele chega lá",
@@ -17,7 +17,7 @@ COMANDOS = [
     ("abrir uma conversa do WhatsApp", ["abre a conversa do Muse", "abre a conversa da Ana"]),
     ("tocar e controlar música no Spotify, com a conta Premium conectada",
      ["tocar Legião Urbana", "tocar playlist treino", "colocar música no spotify", "pausar spotify",
-      "próxima no spotify", "o que está tocando no spotify",
+      "próxima no spotify", "o que está tocando no spotify", "adicionar na fila do spotify a música Numb",
       "volume do spotify em 40", "tocar minhas curtidas no spotify"]),
     ("controlar a música que está tocando", ["pausar música", "próxima música"]),
     ("abrir sites e pesquisar no Google", ["abrir site youtube", "pesquisar no google receita de bolo"]),
@@ -27,7 +27,7 @@ COMANDOS = [
     ("avisar na hora marcada, enquanto o Jarvis estiver aberto: lembretes, alarmes e timers",
      ["me lembra de beber água daqui a 20 minutos", "me lembra de pagar a conta amanhã às 9",
       "me lembra de tomar remédio todo dia às 8 da noite", "me acorda às 7", "timer de 5 minutos",
-      "quais são meus lembretes", "cancelar o timer"]),
+      "reinicia o timer", "quais são meus lembretes", "cancelar o timer"]),
     ("ligar um modo, que abre programas e sites, põe uma playlist e liga um timer; cada modo é editável",
      ["modo estudo", "modo estudo por 30 minutos", "sair do modo estudo", "quais são meus modos",
       "editar os modos"]),

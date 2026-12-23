@@ -4,15 +4,21 @@
 
 ```mermaid
 flowchart TD
-    A["hey jarvis, F9 ou Iniciar<br>core/ativacao.py"] --> B["Ouve e transcreve<br>core/listener.py"]
+    A["ei, jarvis, F9 ou Iniciar<br>core/ativacao.py"] --> B["Ouve e transcreve<br>core/listener.py"]
     B --> P{"Faltava uma resposta?<br>main.py"}
     P -- sim --> F
     P -- não --> C{"É um comando rápido?<br>core/brain.py"}
     C -- sim --> D["Executa<br>core/rapidos/ e services/"]
-    C -- não --> E["Gemini devolve uma ação em JSON<br>services/gemini_service.py"]
-    D --> F["Executa a ação e responde<br>core/actions.py e core/voice.py"]
-    E --> F
+    C -- não --> E["Gemini escolhe as ações<br>services/gemini_service.py"]
+    D --> F["Responde<br>core/voice.py"]
+    E --> G["O programa faz, confere e confirma o que é arriscado<br>main.py"]
+    G -- "não entendeu, ou a IA só falou" --> E
+    G --> F
 ```
+
+A IA não executa nada: ela devolve até cinco ações, e a mais usada é `comando`, uma frase da lista de `core/comandos.py`. Assim, todo comando rápido novo já pode ser pedido em uma conversa. Se ela ensinar uma frase, disser que fez algo sem fazer ou escolher uma frase que o programa não entende, ganha uma segunda chance, e só uma, porque cada pergunta gasta o limite gratuito. Fechar programas, desligar e enviar mensagens sempre esperam o "sim" quando foi ela que escolheu.
+
+O resultado dos comandos não volta para a IA, porque pode ter dados pessoais: ela só sabe se deu certo.
 
 Os comandos rápidos vêm antes da IA porque respondem na hora, são previsíveis e não gastam o limite gratuito.
 
@@ -34,15 +40,17 @@ O `Jarvis.pyw` abre o `main.py` com um terminal invisível e guarda a saída em 
 
 - `ativacao.py`: decide quando ouvir. Roda um comando por vez, e o F9 continua valendo se o microfone falhar. A cada 30 segundos, tenta de novo.
 - `instancia.py`: impede dois Jarvis abertos. O segundo só mostra a janela do primeiro.
-- `wake_word.py`: detecta "hey jarvis" no próprio computador.
+- `wake_word.py`: detecta "ei, jarvis" no próprio computador.
+- `sotaque.py`: rede pequena para a pronúncia brasileira; os pesos ficam em `ei_jarvis.npz`, gerado por `treinar_ei_jarvis.py`.
 - `continuacao.py`: depois de uma resposta, separa a fala do silêncio e decide se ela era para o Jarvis. Na dúvida, o Gemini decide.
 - `listener.py`: grava a fala e a transcreve com o serviço do Google.
 - `brain.py`: guarda a lista `_ETAPAS`, com a ordem em que os comandos são tentados. A primeira etapa que reconhece a frase a atende.
+- `conversa.py`: separa um comando de uma frase que só cita uma palavra dele, percebe quando a IA ensina em vez de agir e escreve as perguntas de confirmação.
 - `comandos.py`: a lista do que o Jarvis faz, que o Gemini recebe para explicar sem inventar.
 - `promessas.py`: troca a resposta quando o Gemini diz que marcou ou enviou algo sem ter feito.
 - `ultimo_comando.py`: lembra dos pedidos anteriores, para refazer ou corrigir.
 - `lembretes.py`, `datas.py`, `informacoes.py` e `jupiter_comandos.py`: entendem as frases desses assuntos.
-- `actions.py`: executa a ação e só então fala, para não dizer que abriu algo que não abriu.
+- `actions.py`: abre o que a IA escolheu e fala o resultado, nesta ordem, para não dizer que abriu algo que não abriu.
 - `voice.py`: põe as frases em uma fila e pode ser interrompido.
 - `memory.py`: guarda o histórico e as preferências no Obsidian, com cópia em `memory.json`.
 
@@ -54,6 +62,7 @@ O `Jarvis.pyw` abre o `main.py` com um terminal invisível e guarda a saída em 
 - `jupiter_service.py`, `jupiter_site.py` e `jupiter_leitura.py`: aulas e notas do JúpiterWeb.
 - `lembretes_service.py`: guarda os lembretes e avisa na hora, depois que o comando em andamento termina.
 - `modos_service.py`: lê os modos de `modos.ini`, que a pessoa edita, e guarda as mudanças feitas por voz.
+- `navegador_service.py`: qual navegador está aberto e qual é o padrão, para "fecha o navegador".
 - `pastas_service.py`: acha uma pasta pelo nome falado.
 - `tempo_service.py` e `noticias_service.py`: previsão do Open-Meteo e manchetes do G1.
 - `obsidian_service.py`: notas e o que o Jarvis aprende sobre a pessoa.
@@ -73,7 +82,7 @@ O `Jarvis.pyw` abre o `main.py` com um terminal invisível e guarda a saída em 
 
 2. Ponha a função em `_ETAPAS`, em `core/brain.py`.
 3. Inclua uma frase de exemplo em `core/comandos.py`. Um teste confere se ela é reconhecida.
-4. Rode `python -m pytest`.
+4. Rode `python -m pytest`. Para ver o que o Gemini real escolhe, rode `python -m tests.avaliar_conversa`: ele não executa nada, mas gasta cerca de 20 perguntas do limite.
 
 ## Arquivos que o Jarvis cria
 

@@ -1,6 +1,6 @@
 # Jarvis
 
-A voice assistant for Windows that understands Brazilian Portuguese. Say "hey jarvis" and ask it to play music, send a WhatsApp message, set a reminder, control the PC or just talk.
+A voice assistant for Windows that understands Brazilian Portuguese. Say "ei, jarvis" ("hey, jarvis") and ask it to play music, send a WhatsApp message, set a reminder, control the PC or just talk.
 
 [Versão em português](README.pt-BR.md)
 
@@ -20,18 +20,18 @@ A voice assistant for Windows that understands Brazilian Portuguese. Say "hey ja
 | Notes and memory in Obsidian | "lembre que meu aniversário é em maio" |
 | Corrections | "não foi essa música que eu pedi", "tenta de novo" |
 | Classes and grades from JúpiterWeb (USP) | "quais minhas aulas amanhã", "saiu nota nova" |
-| Anything else | Answered by Google's Gemini, on the free API tier, with a web lookup when the answer may have changed |
+| Anything else | Google's Gemini, on the free API tier, works out what you mean from the conversation and picks from the actions above, or just talks. It looks things up on the web when the answer may have changed |
 
-After each answer it keeps listening for four seconds, so you can go on without repeating "hey jarvis". You can interrupt it while it speaks by saying "hey jarvis" or pressing F9.
+After each answer it keeps listening for four seconds, so you can go on without repeating "ei, jarvis". You can interrupt it while it speaks by saying "ei, jarvis" or pressing F9.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A["hey jarvis / F9"] --> B[Speech to text]
+    A["ei, jarvis / F9"] --> B[Speech to text]
     B --> C{Known command?}
     C -- yes --> D[Run it locally]
-    C -- no --> E[Gemini returns a JSON action]
+    C -- no --> E[Gemini picks actions, the program runs them]
     D --> F[Spoken answer]
     E --> F
 ```
@@ -95,6 +95,7 @@ Windows, the microphone and every online service are simulated, so the tests run
 
 - The wake word is detected on the computer. Audio leaves it only after activation, when Google transcribes the command.
 - Questions that are not built-in commands go to Gemini with the recent conversation. On the free tier, Google may use that text to improve its products.
+- When Gemini picks an action, it is told only whether it worked, not what the program answered. It also gets the names of your modes. Closing programs, shutting down and sending messages always wait for a "yes".
 - WhatsApp messages and Obsidian notes are not sent to Gemini unless `ENVIAR_DADOS_PESSOAIS` is turned on in `config.py`.
 - For JúpiterWeb, you type the password on the university's own page. Jarvis never reads or stores it, and grades stay on the computer. Setup is in [docs/JUPITER.md](docs/JUPITER.md) (in Portuguese).
 - Weather requests send only the city to Open-Meteo.

@@ -1,22 +1,27 @@
+import random
 import re
 import sys
+import time
 from collections import deque
 import threading
 import signal
 import keyboard
 from core.listener import calibrar, ouvir, reset_microphone, transcrever
-from core.actions import executar
+from core.actions import abrir, executar
 from core.brain import processar_comando
+from core.conversa import completar_ajuste, confirmou, ensina_frase, perguntar_se_faz, recusou
 from core.continuacao import eh_despedida, parece_pedido, tirar_chamado
+from core.rapidos.aplicativos import corrigir_navegador, nomear_navegador, pede_navegador_sem_nome
 from core.rapidos.agenda import tratar_lembrete
 from core.rapidos.editar_modos import mudar_pela_ia
 from core.rapidos.muse import corrigir_pedido, interpretar_muse, mostrar_conversa, perguntar_se_envia
-from core.rapidos.memoria import obter_contexto_obsidian
+from core.rapidos.memoria import extrair_informacao_aprendizado, obter_contexto_obsidian
 from core.rapidos.whatsapp import (
     MUSE, confirmar_conversa_whatsapp, enviar_whatsapp, extrair_contato_e_mensagem, remover_texto_mensagem,
     responder_contato_whatsapp
 )
 from core.informacoes import interpretar_tempo, limpar_cidade
+from core.rapidos.spotify import pede_musica
 from core.lembretes import completar_hora, interpretar_lembrete
 from core.promessas import desmentir
 from core.ultimo_comando import (
@@ -25,18 +30,20 @@ from core.ultimo_comando import (
 )
 from core.comandos import avisar_nao_encontrado, extrair_app
 from services.gemini_service import (
-    pensar, verificar_gemini, adicionar_ao_historico, corrigir_ultima_resposta, limpar_historico
+    pensar, repensar, verificar_gemini, adicionar_ao_historico, anotar_resultado, corrigir_ultima_resposta,
+    limpar_historico
 )
 from core.voice import falar, falando, parar
 from core.memory import adicionar_historico as salvar_historico_disco
 from services.jupiter_service import responder as responder_jupiter
 from services.obsidian_service import buscar_aprendizado
 from services.lembretes_service import Vigia
+from services.navegador_service import NOMES as NAVEGADORES
 from services.modos_service import acrescentar_materias
 from services.tempo_service import prever
 from core.ativacao import Ativador, Estado
 from core.instancia import ser_o_unico
-from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS, SEGUNDOS_CONTINUAR
+from config import ENVIAR_DADOS_PESSOAIS, SEGUNDOS_CONTINUAR
 
 
 # ------------------------------------------------------------------
@@ -47,6 +54,12 @@ _estado_pendente: dict | None = None
 
 # Últimos pedidos, para o Jarvis saber o que fez, refazer e voltar a um deles
 _registros: deque[Registro] = deque(maxlen=50)
+
+# O que ele diz ao ser chamado
+CHAMADAS = ("Oi?", "Fala.", "Pode falar.")
+
+# Por quanto tempo uma fala curta ainda responde à última pergunta da IA
+_SEGUNDOS_PARA_RESPONDER = 90
 
 # Sinalizado pelo ícone perto do relógio, pela janela ou pelo comando de voz "encerrar"
 _encerrar = threading.Event()
@@ -142,20 +155,34 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
     if tipo == "confirmar_pedido":
         pedido = _estado_pendente
         _limpar_estado()
-        if eh_sim(comando) or _RE_E_ESSA.fullmatch(comando.lower().strip(" .,!")):
+        if eh_sim(comando) or confirmou(comando) or _RE_E_ESSA.fullmatch(comando.lower().strip(" .,!")):
             if pedido["contato"]:
                 if pedido["original"]:
                     _registros.append(Registro(pedido["original"]))
-                return enviar_whatsapp(pedido["contato"], pedido["mensagem"])
-            _registros.append(Registro(pedido["mensagem"]))
-            return _obter_resultado(pedido["mensagem"])
-        if _eh_cancelamento(comando):
+                feito = enviar_whatsapp(pedido["contato"], pedido["mensagem"])
+            else:
+                _registros.append(Registro(pedido["mensagem"]))
+                feito = _obter_resultado(pedido["mensagem"])
+            return _seguir_confirmando(feito, pedido["depois"])
+        if _eh_cancelamento(comando) or recusou(comando):
             # Não é a resposta do pedido anterior, que já terminou
-            return _so_falar("Ok, não mandei nada." if pedido["contato"] else "Ok.")
+            return _seguir_confirmando(
+                _so_falar("Ok, não mandei nada." if pedido["contato"] else "Tá, deixei como estava."), pedido["depois"])
         if pedido["contato"] == MUSE:
             correto = _texto_para_o_muse(comando) or corrigir_pedido(comando)
             if correto:
                 return {**perguntar_se_envia(correto), "original": pedido["original"]}
+        return None  # é outro pedido
+
+    # ── Fechar o navegador: aguardando qual ───────────────────────
+    if tipo == "qual_navegador":
+        _limpar_estado()
+        citados = [n for n in NAVEGADORES if n in comando.lower().replace("ó", "o")]
+        if citados and "não" not in comando.lower().split():
+            feitos = [processar_comando(f"fechar {n}")["resposta"] for n in citados]
+            return {"acao": "falar", "parametro": "", "resposta": ". ".join(feitos)}
+        if _eh_cancelamento(comando) or recusou(comando):
+            return _so_falar("Tá, deixei como estava.")
         return None  # é outro pedido
 
     # ── Lembrete, alarme ou timer: aguardando a hora ──────────────
@@ -276,6 +303,8 @@ def _aguardar_proxima_fala(comando, resultado):
         "pergunta": resultado.get("resposta", ""),
         # A fala que levou à pergunta, quando ela só vira um pedido com o "sim"
         "original": resultado.get("original"),
+        # Outros pedidos que também precisam de um "sim", um de cada vez
+        "depois":   resultado.get("depois", []),
     }
     _registrar(resultado)
     _lembrar_comando(comando, resultado)
@@ -307,7 +336,7 @@ def _tratar_anteriores(acao, fala):
         return _voltar_a_tocar(fala)
     dica = ("Diga o nome da música junto com o do artista." if ultimo.musica
             else "Diga o nome completo da playlist." if ultimo.playlist
-            else "Diga de novo com outras palavras.")
+            else "Me diz de outro jeito o que você queria.")
     return _so_falar(f"Desculpe. {descrever(ultimo)} {dica}")
 
 
@@ -346,7 +375,7 @@ def _refazer_agora(anunciar=True):
     if resultado["acao"] in SOBRE_ANTERIORES:
         # A IA não entendeu o pedido original; insistir daria voltas sem fim
         return {"acao": "falar", "parametro": "",
-                "resposta": "Não consegui refazer. Peça de novo com outras palavras."}
+                "resposta": "Não consegui refazer. Me explica com outras palavras?"}
     return resultado
 
 
@@ -362,35 +391,231 @@ def _entregar(comando, resultado):
         _encerrar.set()
 
 
-def _marcar_pela_ia(resultado):
-    """A IA só reescreve o pedido de lembrete; quem marca e confirma é o programa"""
-    pedido = interpretar_lembrete(resultado["parametro"])
-    if pedido and pedido.acao in ("criar", "falta_hora"):
-        marcado = tratar_lembrete(pedido, resultado["parametro"])
-    else:
-        marcado = {"acao": "falar", "parametro": "",
-                   "resposta": "Não consegui marcar. Diga, por exemplo, me acorda amanhã às 9."}
-    corrigir_ultima_resposta(resultado["resposta"], marcado["resposta"])
-    return marcado
+# ------------------------------------------------------------------
+# O que a IA escolheu fazer. Ela só diz o que quer; quem faz, confere e conta o que
+# aconteceu é o programa
+# ------------------------------------------------------------------
+# Falam do pedido anterior; só valem sozinhas
+_SOBRE_O_ANTERIOR = ("refazer", "ultimo_comando", "pedido_errado", "musica_pedida")
+_RE_NAO_DEU = re.compile(
+    r"^(?:não|nao|nenhum|nada|erro|falta|diga|qual|desculpe)\b"
+    r"|\bnão (?:consegui|encontrei|achei|foi|tenho|está|deu|existe)\b|\berro\b|\bfalhou\b", re.IGNORECASE)
 
 
-def _mudar_modo_pela_ia(resultado):
-    """A IA só reescreve o pedido; quem muda o modo e confirma é o programa"""
-    mudanca = mudar_pela_ia(resultado["parametro"]) or {
-        "acao": "falar", "parametro": "",
-        "resposta": "Não consegui mudar o modo. Diga, por exemplo, coloca o Discord no modo estudo."}
-    corrigir_ultima_resposta(resultado["resposta"], mudanca["resposta"])
-    return mudanca
+def _marcar_pela_ia(frase):
+    """Lembrete, alarme ou timer. None se o programa não entendeu a frase"""
+    pedido = interpretar_lembrete(frase)
+    if pedido and pedido.acao in ("criar", "falta_hora", "reiniciar"):
+        return tratar_lembrete(pedido, frase)
+    return None
 
 
-def _pedir_ao_muse_pela_ia(resultado):
+def _pedir_ao_muse_pela_ia(pedido):
     """A IA só escreve o texto; quem confere com o usuário e envia é o programa"""
-    pedido = resultado["parametro"].strip(" .")
-    pergunta = perguntar_se_envia(pedido) if pedido else {
+    pedido = pedido.strip(" .")
+    return perguntar_se_envia(pedido) if pedido else {
         "acao": "aguardar", "tipo": "whatsapp_mensagem", "contato": MUSE,
         "resposta": "O que você quer pedir ao Muse?"}
-    corrigir_ultima_resposta(resultado["resposta"], pergunta["resposta"])
-    return pergunta
+
+
+def _fazer(nome, parametro):
+    """Uma ação da IA. Devolve o resultado, ou None se o programa não entendeu"""
+    if nome == "lembrete":
+        return _marcar_pela_ia(parametro)
+    if nome == "mudar_modo":
+        return mudar_pela_ia(parametro)
+    if nome == "muse":
+        return _pedir_ao_muse_pela_ia(parametro)
+    if nome in ("abrir_app", "abrir_site"):
+        abriu, frase = abrir(nome, parametro)
+        # Se abriu, a IA pode ter um jeito melhor de dizer
+        return {"acao": "falar", "parametro": "", "resposta": frase, "trocavel": abriu}
+    resultado = processar_comando(parametro)
+    if resultado and resultado["acao"] in (*SOBRE_ANTERIORES, *DEPENDEM_DO_ANTERIOR):
+        return None
+    return {**_completar_rapido(resultado, parametro), "privado": True} if resultado else None
+
+
+def _fazer_todas(acoes, feitas):
+    """
+    Faz as ações na ordem. feitas junta o que já foi feito, como (ação, resultado).
+    Devolve (o que precisa de um "sim", a ação que o programa não entendeu)
+    """
+    arriscadas = []
+    for acao in acoes:
+        nome, parametro = acao["nome"], acao["parametro"].strip()
+        if nome in _SOBRE_O_ANTERIOR or acao in [feita for feita, _ in feitas]:
+            continue
+        if nome == "comando":
+            parametro = nomear_navegador(corrigir_navegador(parametro))
+        # Fechar programa, desligar e enviar mensagem ficam para o fim, com confirmação
+        if nome == "encerrar" or (nome == "comando" and (parametro == "encerrar" or _precisa_confirmar(parametro))):
+            arriscadas.append("encerrar" if nome == "encerrar" else parametro)
+            continue
+        resultado = _fazer(nome, parametro)
+        if resultado is None:
+            print(f"[Info] A IA pediu algo que não reconheci: {nome} {parametro}")
+            return arriscadas, acao
+        print(f"[Info] Feito pela IA: {nome}")
+        feitas.append((acao, resultado))
+    return arriscadas, None
+
+
+def _contar_a_ia(feitas, arriscadas, falha):
+    """
+    O que ela pode saber sobre o que aconteceu. As respostas dos comandos podem ter
+    dados pessoais, como as aulas ou os lembretes, e só vão com a permissão
+    """
+    partes = []
+    for acao, resultado in feitas:
+        resposta = resultado.get("resposta", "")
+        if resultado["acao"] == "aguardar":
+            como = "o programa pediu uma informação ou confirmação a ele"
+        elif resultado.get("privado") and not ENVIAR_DADOS_PESSOAIS:
+            como = "não deu certo" if _RE_NAO_DEU.search(resposta) else "feito, e ele ouviu o resultado"
+        elif acao["nome"] == "comando" and resultado.get("da_faculdade"):
+            como = "feito, e ele ouviu o resultado"
+        else:
+            como = resposta
+        partes.append(f"{acao['nome']} {acao['parametro']}".strip() + f": {como}")
+    partes += [f"{pedido}: esperando ele confirmar" for pedido in arriscadas]
+    if falha:
+        partes.append(f"{falha['nome']} {falha['parametro']}: o programa não entendeu, nada foi feito")
+    return "; ".join(partes)
+
+
+def _emendar(antes, depois):
+    """Duas falas em uma, com o ponto entre elas"""
+    antes = antes.strip()
+    return f"{antes}{'' if not antes or antes.endswith(('.', '!', '?')) else '.'} {depois}".strip()
+
+
+def _juntar_respostas(feitas, comentario):
+    """Um resultado só, com o que o programa tem a dizer e o comentário da IA"""
+    respostas = [r["resposta"].strip() for _, r in feitas]
+    deu_certo = not any(map(_RE_NAO_DEU.search, respostas))
+    # Um comentário animado não combina com uma falha, e a IA não pode dizer que fez
+    if comentario and feitas and (not deu_certo or desmentir(comentario)):
+        corrigir_ultima_resposta(comentario, "")
+        comentario = ""
+    if comentario:
+        respostas = [r["resposta"].strip() for _, r in feitas if not r.get("trocavel")]
+    partes = [p if p.endswith((".", "!", "?")) else f"{p}." for p in [*respostas, comentario] if p]
+    if len(partes) == 1:
+        partes = [respostas[0] if respostas and respostas[0] else comentario]
+    junto = {"acao": "falar", "parametro": "",
+             "resposta": " ".join(partes) or "Não entendi direito. Me fala de outro jeito?",
+             "privado": any(r.get("da_faculdade") for _, r in feitas)}
+    for _, resultado in feitas:
+        junto |= {c: resultado[c] for c in ("envio", "musica", "playlist") if resultado.get(c)}
+    return junto
+
+
+def _seguir_a_ia(comando, pensado, em_duvida):
+    """Transforma o que a IA escolheu em um resultado, fazendo as ações"""
+    acoes, repensou = pensado["acoes"], False
+
+    if not acoes and not pensado.get("pesquisou"):
+        aviso = None
+        if desmentir(pensado["resposta"]):
+            aviso = ("nenhuma ação foi executada, então nada aconteceu. Se ele quer que algo aconteça, "
+                     "escolha a ação agora. Se não quer, responda sem dizer que fez")
+        elif ensina_frase(pensado["resposta"], comando):
+            aviso = ("não ensine a frase: faça você, com a ação \"comando\" ou outra. Se faltar uma "
+                     "informação, pergunte só ela. Se não houver como, converse sem citar frases")
+        if aviso:
+            print("[Info] Pedindo ao Gemini para fazer em vez de falar...")
+            pensado, repensou = repensar(aviso) or pensado, True
+            acoes = pensado["acoes"]
+
+    if not acoes:
+        return _so_responder(comando, pensado)
+    if all(a["nome"] in _SOBRE_O_ANTERIOR for a in acoes):
+        return {"acao": acoes[0]["nome"], "parametro": "", "resposta": ""}
+    if not em_duvida and all(a["nome"] == "encerrar" for a in acoes):
+        return {"acao": "encerrar", "parametro": "", "resposta": pensado["resposta"]}
+
+    feitas = []
+    arriscadas, falha = _fazer_todas(acoes, feitas)
+    if falha and not repensou and not pensado.get("pesquisou"):
+        novo = repensar(
+            f"{_contar_a_ia(feitas, arriscadas, falha)}. Só para o que falta, escolha outra frase da lista ou outra "
+            "ação. Se faltar uma informação, pergunte só ela. Não repita o que já foi feito")
+        if novo:
+            pensado, falha = novo, None
+            mais, falha = _fazer_todas(novo["acoes"], feitas)
+            arriscadas += [pedido for pedido in mais if pedido not in arriscadas]
+    if falha:
+        feitas.append((falha, {"acao": "falar", "resposta": "Não consegui entender uma parte. Me explica de outro jeito?"
+                               if feitas or arriscadas else "Não consegui fazer isso. Me explica de outro jeito?"}))
+    return _responder_o_que_fez(pensado, feitas, arriscadas)
+
+
+def _responder_o_que_fez(pensado, feitas, arriscadas):
+    """O resultado do que a IA mandou fazer ou, se faltar algo, a pergunta sobre isso"""
+    anotar_resultado(_contar_a_ia(feitas, arriscadas, None))
+    prontas = [(a, r) for a, r in feitas if r["acao"] != "aguardar"]
+    perguntas = [r for _, r in feitas if r["acao"] == "aguardar"]
+
+    if pensado.get("pesquisou"):
+        junto = _juntar_respostas(prontas, "") if prontas else {"acao": "falar", "parametro": "", "resposta": ""}
+        junto["resposta"] = _emendar(junto["resposta"], pensado["resposta"])
+    elif prontas or not (perguntas or arriscadas):
+        junto = _juntar_respostas(prontas, "" if perguntas or arriscadas else pensado["resposta"])
+    else:
+        junto = None
+    if not perguntas and not arriscadas:
+        return junto
+
+    if perguntas:
+        pergunta = perguntas[0]
+        if len(perguntas) > 1 or arriscadas:
+            # Só dá para esperar uma resposta por vez
+            pergunta = {**pergunta, "resposta": f"Uma coisa de cada vez, o resto você me pede depois. {pergunta['resposta']}"}
+    else:
+        pergunta = {**_confirmar_pedido(arriscadas[0]), "depois": arriscadas[1:]}
+    if not junto:
+        return pergunta
+    # Anota já o que foi feito: a pergunta é sobre outra coisa
+    _registrar(junto)
+    return {**pergunta, "resposta": _emendar(junto["resposta"], pergunta["resposta"]), "manter_registro": True, "ja_fez": True,
+            "privado": junto.get("privado", False)}
+
+
+def _so_responder(comando, pensado):
+    """A IA só conversou: confere se ela não está dizendo que fez algo"""
+    resposta = pensado["resposta"] or "Não entendi direito. Me fala de outro jeito?"
+    aviso = None
+    # Se pediram para abrir algo e a IA só respondeu, nada abriu, diga o que
+    # ela disser ("Abrindo a nuvem para você")
+    app = extrair_app(comando)
+    if app and not resposta.endswith("?"):
+        aviso = avisar_nao_encontrado(app)
+    elif not pensado.get("pesquisou"):
+        aviso = desmentir(resposta)
+    if aviso:
+        corrigir_ultima_resposta(pensado["resposta"], aviso)
+        resposta = aviso
+    elif re.search(r"\bnão (?:sei|lembro|tenho essa)\b", resposta.lower()):
+        # Complementa com o Obsidian se a IA não soube
+        palavras = [p for p in comando.lower().split()
+                    if len(p) > 3 and p not in {"como", "quando", "onde", "que", "qual", "quem"}]
+        infos = buscar_aprendizado(termo=" ".join(palavras[:2])) if palavras else []
+        if infos:
+            resposta = f"{resposta} Mas nas suas anotações tem isto: {'; '.join(infos[:2])}."
+    return {"acao": "falar", "parametro": "", "resposta": resposta}
+
+
+def _seguir_confirmando(feito, depois):
+    """Junta o que foi feito com a pergunta sobre o próximo pedido, se ainda houver um"""
+    if not depois or feito["acao"] == "encerrar":
+        return feito
+    if feito["acao"] != "falar":
+        # Já há outra pergunta no ar ("essa é a conversa certa?"): uma coisa de cada vez
+        return {**feito, "resposta": f"{feito['resposta']} O resto você me pede depois."}
+    _registrar(feito)
+    pergunta = _confirmar_pedido(depois[0])
+    return {**pergunta, "depois": depois[1:], "resposta": _emendar(feito["resposta"], pergunta["resposta"])}
 
 
 def _abrir_ultima_conversa():
@@ -401,14 +626,25 @@ def _abrir_ultima_conversa():
     return {"acao": "falar", "parametro": "", "resposta": "De quem? Diga, por exemplo, abre a conversa do Muse."}
 
 
-def _obter_resultado(comando, anterior=None, em_duvida=False):
+def _completar_rapido(resultado, comando):
+    """Termina os comandos rápidos que dependem de algo que só existe aqui"""
+    if resultado["acao"] == "jupiter":
+        return {"acao": "falar", "parametro": "", "privado": True, "da_faculdade": True,
+                "resposta": responder_jupiter(resultado["parametro"], comando, _avisar)}
+    if resultado["acao"] == "abrir_ultima_conversa":
+        return _abrir_ultima_conversa()
+    return resultado
+
+
+def _obter_resultado(comando, anterior=None, em_duvida=False, para_a_ia=False):
     """
     Executa o comando rápido ou consulta a IA. anterior é o pedido que veio
     antes deste, para entender um "não funcionou". em_duvida: talvez a fala não
-    seja para o Jarvis, e a IA pode ignorá-la.
+    seja para o Jarvis, e a IA pode ignorá-la. para_a_ia: responde a uma pergunta
+    dela, então só ela entende
     """
     # ── Passo 1: comando rápido (brain.py) ────────────────────────────
-    resultado = None if em_duvida else processar_comando(comando)
+    resultado = None if em_duvida or para_a_ia else processar_comando(comando)
 
     if resultado and resultado["acao"] in DEPENDEM_DO_ANTERIOR:
         if anterior is None or anterior.pela_ia:
@@ -419,11 +655,7 @@ def _obter_resultado(comando, anterior=None, em_duvida=False):
 
     if resultado:
         print("[Info] Comando direto detectado.")
-        if resultado["acao"] == "jupiter":
-            resultado = {"acao": "falar", "parametro": "", "privado": True,
-                         "resposta": responder_jupiter(resultado["parametro"], comando, _avisar)}
-        if resultado["acao"] == "abrir_ultima_conversa":
-            resultado = _abrir_ultima_conversa()
+        resultado = _completar_rapido(resultado, comando)
         if resultado["acao"] not in ("aguardar", *SOBRE_ANTERIORES):
             _lembrar_comando(comando, resultado)
         return resultado
@@ -432,57 +664,25 @@ def _obter_resultado(comando, anterior=None, em_duvida=False):
 
     # ── Passo 2: contexto do Obsidian ─────────────────────────────
     contexto_obsidian = obter_contexto_obsidian(comando) if ENVIAR_DADOS_PESSOAIS else None
-    if contexto_obsidian:
-        print("[Info] Contexto encontrado.")
-    else:
-        print("[Info] Nenhum contexto relevante no Obsidian")
 
     # ── Passo 3: Gemini ───────────────────────────────────────────
     print("[Info] Consultando Gemini...")
     if em_duvida:
-        resultado = pensar(comando, contexto_obsidian, continuacao=True)
-        if resultado["acao"] == "ignorar":
-            return resultado
-        if resultado["acao"] == "encerrar":
-            return _confirmar_pedido("encerrar")
-        if resultado["acao"] == "comando":
-            if _precisa_confirmar(comando):
-                return _confirmar_pedido(comando)
-            _ultimo().pela_ia = False
-            return _obter_resultado(comando, anterior)
+        pensado = pensar(comando, contexto_obsidian, continuacao=True)
+        # No meio de uma conversa, o silêncio pareceria que ele não ouviu
+        if pensado.get("erro") and anterior and anterior.pela_ia:
+            return {"acao": "falar", "parametro": "", "resposta": pensado["resposta"]}
+        if any(a["nome"] == "ignorar" for a in pensado["acoes"]):
+            return {"acao": "ignorar", "parametro": "", "resposta": ""}
     else:
-        resultado = pensar(comando, contexto_obsidian)
-    if resultado["acao"] == "lembrete":
-        return _marcar_pela_ia(resultado)
-    if resultado["acao"] == "mudar_modo":
-        return _mudar_modo_pela_ia(resultado)
-    if resultado["acao"] == "muse":
-        return _pedir_ao_muse_pela_ia(resultado)
-
-    # Se pediram para abrir algo e a IA só respondeu, nada abriu, diga o que
-    # ela disser ("Abrindo a nuvem para você")
-    app = extrair_app(comando)
-    if app and resultado["acao"] == "falar":
-        aviso = avisar_nao_encontrado(app)
-        corrigir_ultima_resposta(resultado["resposta"], aviso)
-        resultado["resposta"] = aviso
-
-    # Também não deixa a IA dizer que marcou ou enviou algo quando só respondeu
-    elif resultado["acao"] == "falar" and (aviso := desmentir(resultado["resposta"])):
-        corrigir_ultima_resposta(resultado["resposta"], aviso)
-        resultado["resposta"] = aviso
-
-    # ── Passo 4: complementa com Obsidian se IA não soube ─────────
-    elif resultado and "não" in resultado.get("resposta", "").lower():
-        palavras = [
-            p for p in comando.lower().split()
-            if len(p) > 3 and p not in {"como", "quando", "onde", "que", "qual", "quem"}
-        ]
-        if palavras:
-            infos = buscar_aprendizado(termo=" ".join(palavras[:2]))
-            if infos:
-                resultado["resposta"] += f" (Também sei que: {'; '.join(infos[:2])})"
-    return resultado
+        pensado = pensar(comando, contexto_obsidian)
+    if pensado.get("erro"):
+        # Sem a IA, um palpite pelas palavras é melhor do que nada, menos no que faz estrago
+        palpite = None if _precisa_confirmar(comando) else processar_comando(comando, sem_ia=True)
+        if palpite and palpite["acao"] == "falar":
+            return palpite
+        return {"acao": "falar", "parametro": "", "resposta": pensado["resposta"]}
+    return _seguir_a_ia(comando, pensado, em_duvida)
 
 
 def _perguntar():
@@ -504,7 +704,7 @@ def _perguntar():
     elif tipo == "tempo_cidade":
         print("\n[Aguardando] Cidade da previsão:")
         pergunta = "Qual é a sua cidade?"
-    elif tipo == "confirmar_pedido":
+    elif tipo in ("confirmar_pedido", "qual_navegador"):
         print("\n[Aguardando] Confirmação do pedido:")
         pergunta = _estado_pendente["pergunta"]
     elif tipo == "refazer":
@@ -512,14 +712,27 @@ def _perguntar():
         pergunta = "Posso fazer de novo?"
     else:
         print("\n[Ouvindo] Como posso ajudar?")
-        pergunta = "Diga seu comando."
+        pergunta = random.choice(CHAMADAS)
     # Só ouve depois de falar, para o microfone não pegar a voz do Jarvis
     falar(pergunta, aguardar=True)
 
 
 def _precisa_confirmar(comando):
     """Pedidos que fazem estrago se a fala não era para o Jarvis"""
-    return comando != "encerrar" and (e_arriscado(comando) or all(extrair_contato_e_mensagem(comando)))
+    if all(extrair_contato_e_mensagem(comando)):
+        return True
+    if comando == "encerrar" or not e_arriscado(comando):
+        return False
+    if pede_navegador_sem_nome(comando):
+        return False  # nomear_navegador já pôs o nome; sem ele, o programa só pergunta qual
+    # "Me lembra de fechar a porta às 8", "toca música para dormir", "reinicia o timer"
+    texto = comando.lower()
+    return not (interpretar_lembrete(comando) or pede_musica(texto) or _RE_ARRISCADO_SO_NO_NOME.search(texto))
+
+
+_RE_ARRISCADO_SO_NO_NOME = re.compile(
+    r"\b(?:deslig|encerr|fech|reinici)\w* (?:(?:o|a|as|os) )?(?:modo|timer|alarme|despertador|lembrete|música|musica|playlist)\b"
+    r"|\bcancel\w* (?:o )?desligamento|\bnão deslig")
 
 
 def _confirmar_pedido(pedido, contato=""):
@@ -531,7 +744,8 @@ def _confirmar_pedido(pedido, contato=""):
         contato, pedido = extrair_contato_e_mensagem(pedido)
     if contato == MUSE:
         return {**perguntar_se_envia(pedido), "original": original}
-    pergunta = f"Envio para {contato}: {pedido}?" if contato else f"Você quer que eu faça isto: {pedido}?"
+    pergunta = (f"Envio para {contato}: {pedido}?" if contato
+                else perguntar_se_faz(pedido) or f"Só para confirmar: {pedido}. Posso?")
     return {**_so_falar(pergunta), "acao": "aguardar", "tipo": "confirmar_pedido",
             "contato": contato, "mensagem": pedido, "original": original}
 
@@ -601,14 +815,31 @@ def _atender(comando, chamado=True):
         _entregar(comando, resultado_pendente)
         return True
 
+    anterior = _ultimo()
+    recente = anterior is not None and time.monotonic() - anterior.hora < _SEGUNDOS_PARA_RESPONDER
+    if recente:
+        # "Mais um pouco", depois de "aumenta o volume"
+        comando = completar_ajuste(comando, anterior.comando) or comando
+
+    comando = nomear_navegador(comando)
+
     # Um pedido ao Muse que já vai perguntar antes de enviar
     para_o_muse = interpretar_muse(comando) is not None
     em_duvida = not chamado and not _texto_para_o_muse(comando) and not parece_pedido(comando)
-    if not em_duvida:
-        anotar()
-        if not chamado and not para_o_muse and _precisa_confirmar(comando):
+    if not em_duvida and not chamado and not para_o_muse and _precisa_confirmar(comando):
+        if all(extrair_contato_e_mensagem(comando)) or perguntar_se_faz(comando):
+            anotar()
             _aguardar_proxima_fala(comando, _confirmar_pedido(comando))
             return True
+        # Longo demais para confirmar com as palavras dele: a IA separa o que é o pedido
+        em_duvida = True
+    if not em_duvida:
+        anotar()
+    # A resposta a uma pergunta da IA ("Qual programa?" → "o Discord") só ela entende.
+    # Mensagens e informações pessoais continuam sem passar por ela
+    pessoal = all(extrair_contato_e_mensagem(comando)) or extrair_informacao_aprendizado(comando)
+    para_a_ia = bool(recente and anterior.pela_ia and (anterior.resposta or "").endswith("?")
+                     and not para_o_muse and not pessoal and not parece_pedido(comando))
 
     # ── Limpar histórico ──────────────────────────────────────────────
     texto_comando = remover_texto_mensagem(comando).lower()
@@ -617,13 +848,12 @@ def _atender(comando, chamado=True):
             "nova conversa", "recomeçar conversa", "zerar conversa"]):
         limpar_historico()
         _registros.clear()
-        falar("Histórico de conversa limpo. Podemos começar do zero.")
+        falar("Pronto, esqueci a conversa. Começamos do zero.")
         return True
 
     # Registrado antes de executar, para o Jarvis lembrar dele mesmo se der erro
-    anterior = _ultimo()
     _registros.append(Registro(comando))
-    resultado = _obter_resultado(comando, anterior, em_duvida)
+    resultado = _obter_resultado(comando, anterior, em_duvida, para_a_ia)
 
     if resultado["acao"] == "ignorar":
         _registros.pop()
@@ -631,7 +861,7 @@ def _atender(comando, chamado=True):
         return None
     if em_duvida:
         anotar()
-    if resultado.get("tipo") == "confirmar_pedido":
+    if resultado.get("tipo") == "confirmar_pedido" and not resultado.get("ja_fez"):
         _registros.pop()  # só vira um pedido com o "sim"
         resultado.setdefault("original", comando)
     elif resultado["acao"] in SOBRE_ANTERIORES:
@@ -665,9 +895,9 @@ def main(escondido=False):
     if escondido:
         pass
     elif problema:
-        falar(f"Sistemas inicializados, mas só com os comandos rápidos. {problema}")
+        falar(f"Estou aqui, mas só com os comandos rápidos. {problema}")
     else:
-        falar("Sistemas inicializados e Gemini conectado.")
+        falar("Pronto, pode falar comigo.")
 
     acrescentar_materias()
     _encerrar.clear()
@@ -685,7 +915,7 @@ def main(escondido=False):
     keyboard.add_hotkey(ATALHO, ativador.pedir_comando)
     # Sem isto o Tkinter engole o Ctrl+C do terminal
     signal.signal(signal.SIGINT, lambda *_: _encerrar.set())
-    print(f"[Ready] Diga '{WAKE_WORD}' ou pressione '{ATALHO}' para falar")
+    print(f"[Ready] Diga 'ei, jarvis' ou pressione '{ATALHO}' para falar")
     if SEGUNDOS_CONTINUAR:
         print("[Ready] Depois de uma resposta, é só continuar falando")
     print("[Ready] Enquanto ele fala, os dois fazem ele parar e ouvir você")
@@ -704,7 +934,7 @@ def main(escondido=False):
     print("[Shutdown] Encerrando aplicação...")
     keyboard.unhook_all_hotkeys()
     parar()
-    falar("Desligando sistemas. Até logo.", aguardar=True)
+    falar("Até mais!", aguardar=True)
     reset_microphone()
     if _bandeja:
         _bandeja.fechar()

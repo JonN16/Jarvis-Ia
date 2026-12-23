@@ -7,6 +7,7 @@ não tratar como pedido o que não é para ele.
 import re
 from collections import deque
 
+from core.conversa import pergunta_o_que_toca
 from core.ultimo_comando import interpretar
 
 # Devolvido por quem escuta quando a pessoa disse "hey jarvis" em vez de só falar
@@ -24,6 +25,8 @@ class CapturaFala:
     PARA_COMECAR = 3      # blocos seguidos com voz; um estalo ou uma tosse dura menos
     PARA_TERMINAR = 11    # blocos seguidos sem voz
     MAXIMO = 375          # 30 segundos sem pausa são uma TV ou outra conversa
+    CHAMADA = 30          # "ei, jarvis" no começo da fala acaba antes disto
+    DEPOIS = 2            # a frase é percebida logo que acaba; mais voz que isto é um pedido
     COM_VOZ, SEM_VOZ = 0.5, 0.35
     # Bem mais baixo do que a fala é uma música ou TV ao fundo, mesmo que tenha voz
     FUNDO = 0.2
@@ -35,11 +38,23 @@ class CapturaFala:
         self._seguidos = 0
         self._fala: list[bytes] = []
         self._mais_alto = 0.0
+        self._chamada = 0     # tamanho da fala quando a frase de ativação foi percebida
         self.terminou = False
+        self.so_chamou = False
 
     @property
     def falando(self) -> bool:
         return bool(self._fala)
+
+    def chamou(self):
+        """
+        A frase de ativação foi percebida. No começo da fala, espera para saber se vem
+        um pedido junto; no meio de outra fala, como a da TV, vale na hora
+        """
+        if 0 < len(self._fala) <= self.CHAMADA and not self.terminou:
+            self._chamada = self._chamada or len(self._fala)
+        else:
+            self.so_chamou = True
 
     def receber(self, bloco: bytes, voz: float, volume: float = 1.0) -> bytes | None:
         """voz: chance, de 0 a 1, de haver alguém falando. Devolve a fala quando ela acaba"""
@@ -51,8 +66,11 @@ class CapturaFala:
             self._seguidos = self._seguidos + 1 if calou else 0
             if self._seguidos >= self.PARA_TERMINAR:
                 self.terminou = True
+                ate = len(self._fala) - self._seguidos
+                self.so_chamou = 0 < self._chamada and ate <= self._chamada + self.DEPOIS
                 return b"".join(self._fala)
             self.terminou = len(self._fala) >= self.MAXIMO
+            self.so_chamou = self.terminou and self._chamada > 0
             return None
 
         if self._recebidos <= self.IGNORAR:
@@ -111,7 +129,7 @@ _RE_PEDIDO = re.compile(
     r"|(?:troca|troque|trocar|muda|mude|mudar) (?:a |as )?(?:músicas?|playlist)\b|(?:usa|use|usar) (?:essa|a) playlist\b"
     r"|volume\b|brilho\b|timer\b|playlist \w|próxima música|música anterior|obsidian\b|spotify\b"
     r"|previsão do tempo|notícias\b|resumo do dia|vai chover\b|que horas são$|que dia é hoje$"
-    r"|esquece tudo|(?:limpar|nova|recomeçar|zerar) (?:histórico|conversa)\b"
+    r"|(?:recome[çc]|zer)\w+ (?:o |esse )?(?:timer|temporizador)\b|esquece tudo|(?:limpar|nova|recomeçar|zerar) (?:histórico|conversa)\b"
     r"|(?:(?:ativa|ativar|inicia|iniciar) (?:o )?)?modo (?!de\b)\w+$|(?:pede|peça|pedir|pergunta|pergunte|fala|manda) (?:pro|para o|pra|ao) muse\b"
     r"|quais (?:são |foram )?(?:as |os )?(?:minhas|meus)\b)"
 )
@@ -125,4 +143,4 @@ def parece_pedido(fala: str) -> bool:
     """True quando a frase é claramente um comando do Jarvis, e não uma conversa ao lado"""
     texto = _limpar(fala)
     return texto == "encerrar" or interpretar(fala) is not None or _RE_PEDIDO.match(texto) is not None \
-        or _RE_MUDA_MODO.search(texto) is not None
+        or _RE_MUDA_MODO.search(texto) is not None or pergunta_o_que_toca(fala)

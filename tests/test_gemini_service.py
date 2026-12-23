@@ -16,7 +16,10 @@ from google.genai import types
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-RESPOSTA = {"acao": "abrir_app", "parametro": "steam", "resposta": "Abrindo a Steam."}
+from services import modos_service  # noqa: E402
+from tests.apoio import da_ia  # noqa: E402
+
+RESPOSTA = da_ia("abrir_app", "steam", "Abrindo a Steam.")
 
 
 class TesteGemini(unittest.TestCase):
@@ -51,6 +54,45 @@ class TesteGemini(unittest.TestCase):
     def _enviado(self):
         return json.loads(self.pedidos[-1].content)
 
+    def _acoes_oferecidas(self):
+        formato = self._enviado()["generationConfig"]["responseJsonSchema"]
+        return formato["properties"]["acoes"]["items"]["properties"]["nome"]["enum"]
+
+    def test_resultado_das_acoes_vai_na_pergunta_seguinte(self):
+        self.gemini.pensar("abrir steam")
+        self.gemini.anotar_resultado("abrir_app steam: não encontrei")
+        self.gemini.pensar("e agora")
+        _, resposta, pergunta = [c["parts"][0]["text"] for c in self._enviado()["contents"]]
+        # As respostas anteriores vão no mesmo formato em que ele deve responder
+        self.assertEqual(json.loads(resposta), RESPOSTA)
+        self.assertTrue(pergunta.startswith("[Resultado das ações: abrir_app steam: não encontrei]"))
+
+    def test_conhece_os_modos_da_pessoa(self):
+        modos_service.criar(["inglês", "estudo de inglês"], como="estudo")
+        self.gemini.pensar("vou estudar inglês")
+        texto = self._enviado()["contents"][-1]["parts"][0]["text"]
+        self.assertRegex(texto, r"Modos que existem: .*estudo;.*estrutura de dados;.*inglês\]")
+        # Um arquivo com erro não impede a conversa
+        modos_service.ARQUIVO.write_text("sem título", encoding="utf-8")
+        self.assertEqual(self.gemini.pensar("oi"), RESPOSTA)
+
+    def test_repensar_troca_a_escolha_anterior(self):
+        self._responder(json.dumps(da_ia(resposta="Para isso, diga 'próxima música'.")))
+        self.gemini.pensar("pula essa")
+        self._responder(json.dumps(da_ia("comando", "próxima música")))
+        self.assertEqual(self.gemini.repensar("faça você"), da_ia("comando", "próxima música"))
+        self.assertIn("faça você", self._enviado()["contents"][-1]["parts"][0]["text"])
+        self.assertEqual(self.gemini.obter_historico(), [
+            {"role": "user", "content": "pula essa"},
+            {"role": "assistant", "content": "", "acoes": [{"nome": "comando", "parametro": "próxima música"}]}])
+
+    def test_repensar_que_falha_mantem_a_primeira_resposta(self):
+        self.gemini.pensar("abrir steam")
+        antes = self.gemini.obter_historico()
+        self.status, self.corpo = 429, {"error": {"code": 429, "message": "quota", "status": "X"}}
+        self.assertIsNone(self.gemini.repensar("faça você"))
+        self.assertEqual(self.gemini.obter_historico(), antes)
+
     def test_devolve_a_acao_escolhida(self):
         self.assertEqual(self.gemini.pensar("abrir steam"), RESPOSTA)
 
@@ -73,8 +115,9 @@ class TesteGemini(unittest.TestCase):
 
     def _pesquisar(self, achados, acao="pesquisar"):
         """Faz uma pergunta em que o Gemini pede uma pesquisa antes de responder"""
-        respostas = [{"acao": acao, "parametro": "cotação do dólar hoje", "resposta": ""},
-                     {"resposta": "O dólar fechou a cinco reais.", "acao": "abrir_site"}]
+        respostas = [{"acoes": [{"nome": acao, "parametro": "cotação do dólar hoje"},
+                                {"nome": "abrir_app", "parametro": "steam"}], "resposta": ""},
+                     {"resposta": "O dólar fechou a cinco reais.", "acoes": [{"nome": "abrir_site", "parametro": "x"}]}]
 
         def servidor(pedido):
             self._responder(json.dumps(respostas[len(self.pedidos)]))
@@ -90,19 +133,19 @@ class TesteGemini(unittest.TestCase):
 
     def test_pesquisa_na_internet_e_responde(self):
         resultado = self._pesquisar("- 23/12/2026: Dólar fecha a R$ 5")
-        # O que veio da internet nunca aciona nada no computador
-        self.assertEqual(resultado, {"acao": "falar", "parametro": "",
-                                     "resposta": "O dólar fechou a cinco reais."})
+        # O que veio da internet nunca aciona nada no computador; só vale o escolhido antes dela
+        self.assertEqual(resultado, da_ia("abrir_app", "steam", "O dólar fechou a cinco reais.", pesquisou=True))
         enviado = self._enviado()
         self.assertIn("Dólar fecha a R$ 5", enviado["contents"][-1]["parts"][0]["text"])
         formato = enviado["generationConfig"]["responseJsonSchema"]
         self.assertEqual(list(formato["properties"]), ["resposta"])
         self.assertEqual(self.gemini.obter_historico(), [
             {"role": "user", "content": "quanto está o dólar"},
-            {"role": "assistant", "content": "O dólar fechou a cinco reais."}])
+            {"role": "assistant", "content": "O dólar fechou a cinco reais.",
+             "acoes": [{"nome": "abrir_app", "parametro": "steam"}]}])
 
     def test_pesquisa_so_o_que_e_recente(self):
-        self.assertEqual(self._pesquisar("- achado", "pesquisar_recente")["acao"], "falar")
+        self.assertEqual(self._pesquisar("- achado", "pesquisar_recente")["resposta"], "O dólar fechou a cinco reais.")
 
     def test_pesquisa_sem_resultado_avisa(self):
         self.assertIn("não encontrei", self._pesquisar("")["resposta"])
@@ -119,9 +162,9 @@ class TesteGemini(unittest.TestCase):
         self.assertIn("Spotify", instrucao)
 
     def test_pode_escrever_um_pedido_ao_muse(self):
-        self._responder(json.dumps({"acao": "muse", "parametro": "me lembrar da prova", "resposta": ""}))
-        self.assertEqual(self.gemini.pensar("faz isso para mim")["parametro"], "me lembrar da prova")
-        self.assertIn("muse", self._enviado()["generationConfig"]["responseJsonSchema"]["properties"]["acao"]["enum"])
+        self._responder(json.dumps(da_ia("muse", "me lembrar da prova")))
+        self.assertEqual(self.gemini.pensar("faz isso para mim"), da_ia("muse", "me lembrar da prova"))
+        self.assertIn("muse", self._acoes_oferecidas())
 
     def test_corrige_so_a_resposta_que_falhou(self):
         self.gemini.pensar("abrir steam")
@@ -131,20 +174,32 @@ class TesteGemini(unittest.TestCase):
         self.assertEqual(self.gemini.obter_historico()[-1]["content"], "Não achei a Steam.")
 
     def test_continuacao_ignorada_nao_entra_no_historico(self):
-        for acao in ("ignorar", "comando"):
-            self._responder(json.dumps({"acao": acao, "parametro": "", "resposta": ""}))
-            self.assertEqual(self.gemini.pensar("vou dormir", continuacao=True)["acao"], acao)
-        formato = self._enviado()["generationConfig"]["responseJsonSchema"]
-        self.assertIn("ignorar", formato["properties"]["acao"]["enum"])
+        self._responder(json.dumps(da_ia("ignorar")))
+        self.assertEqual(self.gemini.pensar("vou dormir", continuacao=True), da_ia("ignorar"))
+        self.assertIn("ignorar", self._acoes_oferecidas())
         self.assertEqual(self.gemini.obter_historico(), [])
         self.gemini.pensar("abrir steam")
-        formato = self._enviado()["generationConfig"]["responseJsonSchema"]
-        self.assertNotIn("ignorar", formato["properties"]["acao"]["enum"])
+        self.assertNotIn("ignorar", self._acoes_oferecidas())
 
     def test_continuacao_nao_reclama_de_erro(self):
         self.status = 429
         self.corpo = {"error": {"code": 429, "message": "quota exceeded", "status": "X"}}
-        self.assertEqual(self.gemini.pensar("oi", continuacao=True)["acao"], "ignorar")
+        r = self.gemini.pensar("oi", continuacao=True)
+        self.assertEqual((r["acoes"], r["erro"]), (da_ia("ignorar")["acoes"], True))
+
+    def test_tenta_de_novo_quando_esta_sobrecarregado(self):
+        self.gemini._cliente = None
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "x"}), patch.object(self.gemini.genai, "Client") as cliente:
+            self.gemini._obter_cliente()
+        tentativas = cliente.call_args.kwargs["http_options"].retry_options
+        cheio = httpx2.Response(503, json={"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}})
+        certo = httpx2.Response(200, json=self.corpo)
+        respostas = [cheio, cheio, certo]
+        self.gemini._cliente = genai.Client(api_key="x", http_options=types.HttpOptions(
+            retry_options=tentativas,
+            httpx_client=httpx2.Client(transport=httpx2.MockTransport(lambda _: respostas.pop(0)))))
+        self.assertEqual(self.gemini.pensar("abrir steam"), RESPOSTA)
+        self.assertEqual(respostas, [])
 
     def test_erros_sao_explicados_em_voz_alta(self):
         for status, mensagem, trecho in [
@@ -158,7 +213,7 @@ class TesteGemini(unittest.TestCase):
                 self.status = status
                 self.corpo = {"error": {"code": status, "message": mensagem, "status": "X"}}
                 r = self.gemini.pensar("oi")
-                self.assertEqual(r["acao"], "falar")
+                self.assertEqual((r["acoes"], r["erro"]), ([], True))
                 self.assertIn(trecho, r["resposta"])
         self.assertEqual(self.gemini.obter_historico(), [])
 
@@ -174,9 +229,9 @@ class TesteGemini(unittest.TestCase):
         for texto, motivo in casos:
             with self.subTest(texto=texto, motivo=motivo):
                 self._responder(texto, motivo)
-                self.assertEqual(self.gemini.pensar("oi")["acao"], "falar")
+                self.assertEqual(self.gemini.pensar("oi")["acoes"], [])
         self.corpo = {"promptFeedback": {"blockReason": "SAFETY"}}
-        self.assertEqual(self.gemini.pensar("oi")["acao"], "falar")
+        self.assertEqual(self.gemini.pensar("oi")["acoes"], [])
 
     def test_verificacao_inicial(self):
         self.corpo = {"name": "models/gemini-3.5-flash-lite"}
