@@ -1,10 +1,11 @@
+import re
 import subprocess
 import psutil
 import time
 import keyboard
 from core.listener import ouvir, reset_microphone
 from core.actions import executar
-from core.brain import processar_comando, obter_contexto_obsidian
+from core.brain import processar_comando, obter_contexto_obsidian, remover_texto_mensagem
 from services.ollama_service import pensar, adicionar_ao_historico, limpar_historico
 from services.whatsapp_service import controlar_whatsapp
 from core.voice import falar
@@ -17,6 +18,27 @@ from services.obsidian_service import buscar_aprendizado
 # Ex: "manda mensagem pra mãe" → aguarda a mensagem na próxima fala
 # ------------------------------------------------------------------
 _estado_pendente: dict | None = None
+
+
+# Só cancela quando a fala inteira é um cancelamento. "vou para casa" e
+# "cancela o jantar" são mensagens, não cancelamentos.
+_RE_CANCELAMENTO = re.compile(
+    r"(?:(?:jarvis|ok|não|nao|pode|quero|melhor|por favor) )*"
+    r"(?:"
+    r"(?:cancela|cancele|cancelar|esquece|esqueça|esquecer|para|pare|parar)"
+    r"(?: (?:isso|essa|tudo|(?:(?:a|essa) )?mensagem|(?:(?:o|esse) )?envio))?"
+    r"|deixa (?:(?:pra|para) l[áa]|quieto)|desisto|desisti"
+    r"|(?:não|nao)(?: quero)?(?: mais)? (?:envia|envie|enviar|manda|mande|mandar)"
+    r"(?: mais)?(?: (?:nada|isso|(?:(?:a|essa) )?mensagem))?"
+    r"|(?:não|nao)(?: quero mais)?"
+    r")"
+    r"(?: (?:jarvis|por favor|aí|ai))*"
+)
+
+
+def _eh_cancelamento(fala: str) -> bool:
+    limpa = " ".join(re.sub(r"[^\w\s]", " ", fala.lower()).split())
+    return _RE_CANCELAMENTO.fullmatch(limpa) is not None
 
 
 def _limpar_estado():
@@ -40,7 +62,7 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
         contato = _estado_pendente.get("contato", "")
         _limpar_estado()
 
-        if any(w in comando.lower() for w in ["cancela", "esquece", "não", "nao", "para"]):
+        if _eh_cancelamento(comando):
             return {"acao": "falar", "parametro": "", "resposta": "Ok, mensagem cancelada."}
 
         # O comando inteiro é a mensagem
@@ -101,8 +123,9 @@ def ciclo_de_comando():
         return
 
     # ── Limpar histórico ──────────────────────────────────────────────
-    if any(w in comando.lower() for w in ["esquece tudo", "limpar histórico", "limpar conversa",
-                                           "nova conversa", "recomeçar conversa", "zerar conversa"]):
+    texto_comando = remover_texto_mensagem(comando).lower()
+    if any(w in texto_comando for w in ["esquece tudo", "limpar histórico", "limpar conversa",
+                                        "nova conversa", "recomeçar conversa", "zerar conversa"]):
         limpar_historico()
         falar("Histórico de conversa limpo. Podemos começar do zero.")
         print("\n[Standby] Aperte F9 para falar novamente...")
