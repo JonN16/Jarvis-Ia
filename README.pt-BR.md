@@ -19,12 +19,7 @@ Assistente de voz para Windows que entende português. Diga "hey jarvis" e peça
 
 ## Como abrir
 
-Na primeira vez, siga o [guia de instalação](docs/INSTALAR.md). Depois, na pasta do projeto:
-
-```powershell
-venv\Scripts\activate
-python main.py
-```
+Na primeira vez, siga o [guia de instalação](docs/INSTALAR.md). Depois disso, o Jarvis abre sozinho com o Windows e fica escondido em um ícone perto do relógio, já ouvindo. Para abrir você mesmo, procure **Jarvis** no menu Iniciar.
 
 ## Como usar
 
@@ -44,7 +39,9 @@ python main.py
 
 Para interromper a fala do Jarvis, diga "hey jarvis" ou aperte F9: ele se cala e já ouve o próximo comando, sem perguntar nada. Se só quiser silêncio, diga "para" ou não diga nada. Com o som alto, o F9 é mais garantido.
 
-Se o Jarvis estiver falando, o botão **Parar** só o cala. Senão, ele fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Para sair, diga "encerrar", aperte ESC ou feche a janela.
+Se o Jarvis estiver falando, o botão **Parar** só o cala. Senão, ele fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Fechar a janela ou apertar ESC nela só a esconde, e o Jarvis continua ouvindo.
+
+No ícone perto do relógio, o clique normal mostra a janela. O botão direito tem **Abrir com o Windows** (marque ou desmarque), **Ver o log**, para descobrir o que deu errado, e **Encerrar**, que fecha de verdade. Dizer "encerrar" também fecha. Se o ícone não aparecer, clique na setinha **^** ao lado do relógio.
 
 Os avisos só tocam com o Jarvis aberto e o computador ligado. Se a hora passar com ele fechado, ele avisa quando abrir.
 
@@ -54,11 +51,11 @@ Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no p
 
 Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, junto com as últimas perguntas e respostas da conversa. No uso gratuito, o Google usa esse conteúdo para melhorar os produtos dele, e revisores humanos podem ler. Não diga senhas nem dados pessoais nessas conversas.
 
-O Jarvis lembra dos últimos comandos enquanto está aberto. Diga "você não fez o último comando que eu pedi" ou "tenta de novo" para ele refazer, ou "qual foi o último comando" para ouvir o que você pediu e o que ele respondeu. "Volta para a música que eu pedi" toca de novo a última que você pediu pelo nome, "volta para a playlist anterior" faz o mesmo com playlists, e "não foi essa música que eu pedi" tenta a anterior. Se você disser que algo saiu errado, ele não repete: conta o que entendeu e pede para você dizer de outro jeito. Antes de repetir uma mensagem de WhatsApp, fechar um programa ou desligar o computador, ele pergunta. Essa memória não vai para o Gemini.
+O Jarvis lembra dos últimos comandos enquanto está aberto. Diga "você não fez o último comando que eu pedi" ou "tenta de novo" para ele refazer, ou "qual foi o último comando" para ouvir o que você pediu e o que ele respondeu. "Volta para a música que eu pedi" toca de novo a última que você pediu pelo nome, "volta para a playlist anterior" faz o mesmo com playlists, e "não foi essa música que eu pedi" tenta a anterior. Se você disser que algo saiu errado, ele não repete: conta o que entendeu e pede para você dizer de outro jeito. Antes de repetir uma mensagem de WhatsApp, fechar um programa ou desligar o computador, ele pergunta. Essa memória não vai para o Gemini. O log, em `logs/`, também tem o que você pediu e fica só no seu computador.
 
 A janela do WhatsApp aparece por alguns segundos durante o envio e depois volta a ficar como estava. Não mexa no teclado nesse momento. O Jarvis confere o nome da conversa e o texto antes de enviar; se a conversa tiver um nome diferente do que você disse, ele pergunta e lembra da resposta. Essa lista fica só no seu computador, em `conversas_whatsapp.json`; apague o arquivo para ele esquecer. Para testar com um contato sem enviar nada: `python -m services.whatsapp_service "Nome do contato"`.
 
-Os lembretes ficam em `lembretes.json`, no seu computador. Para a previsão do tempo, só a cidade é enviada ao Open-Meteo. As notícias vêm do G1. Quando a resposta depende de algo atual, o Gemini escolhe o texto da pesquisa, e o Jarvis o envia ao [Tavily](https://tavily.com), um buscador gratuito que não pede conta, ou ao [Firecrawl](https://firecrawl.dev), também gratuito e sem conta, se o Tavily recusar. A Wikipédia só entra em assuntos que não dependem da data; se nada responder, o Jarvis avisa que não conseguiu pesquisar. A cotação de moedas vem do Banco Central. Cada pesquisa conta como duas perguntas no limite gratuito do Gemini. Sem chave, esses buscadores recusam pesquisas quando passam do limite (erro 429 no terminal). Para evitar isso, crie uma [chave grátis do Tavily](https://app.tavily.com), sem cartão, com 1.000 pesquisas por mês, e rode `venv\Scripts\python.exe conectar_tavily.py`. A chave fica só no seu computador, no arquivo `.env`.
+Os lembretes ficam em `lembretes.json`, no seu computador. Para a previsão do tempo, só a cidade é enviada ao Open-Meteo. As notícias vêm do G1. Quando a resposta depende de algo atual, o Gemini escolhe o texto da pesquisa, e o Jarvis o envia ao [Tavily](https://tavily.com), um buscador gratuito que não pede conta, ou ao [Firecrawl](https://firecrawl.dev), também gratuito e sem conta, se o Tavily recusar. A Wikipédia só entra em assuntos que não dependem da data; se nada responder, o Jarvis avisa que não conseguiu pesquisar. A cotação de moedas vem do Banco Central. Cada pesquisa conta como duas perguntas no limite gratuito do Gemini. Sem chave, esses buscadores recusam pesquisas quando passam do limite (erro 429 no log). Para evitar isso, crie uma [chave grátis do Tavily](https://app.tavily.com), sem cartão, com 1.000 pesquisas por mês, e rode `venv\Scripts\python.exe conectar_tavily.py`. A chave fica só no seu computador, no arquivo `.env`.
 
 As notas do Obsidian e os comandos rápidos, como mensagens de WhatsApp, não vão para o Gemini, a menos que você mude `ENVIAR_DADOS_PESSOAIS` para `True` em `config.py`.
 

@@ -1,4 +1,5 @@
 import re
+import sys
 from collections import deque
 import threading
 import signal
@@ -30,6 +31,7 @@ from services.obsidian_service import buscar_aprendizado
 from services.lembretes_service import Vigia
 from services.tempo_service import prever
 from core.ativacao import Ativador, Estado
+from core.instancia import ser_o_unico
 from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS
 
 
@@ -42,8 +44,11 @@ _estado_pendente: dict | None = None
 # Últimos pedidos, para o Jarvis saber o que fez, refazer e voltar a um deles
 _registros: deque[Registro] = deque(maxlen=50)
 
-# Sinalizado por ESC, pela janela ou pelo comando de voz "encerrar"; main() espera por ele
+# Sinalizado pelo ícone perto do relógio, pela janela ou pelo comando de voz "encerrar"
 _encerrar = threading.Event()
+
+# Sinalizado pelo ícone, ou quando tentam abrir o Jarvis de novo; a janela aparece
+_mostrar = threading.Event()
 
 
 # Só cancela quando a fala inteira é um cancelamento. "vou para casa" e
@@ -478,8 +483,10 @@ def _criar_detector():
     return DetectorWakeWord()
 
 
-def main():
+def main(escondido=False):
+    """escondido: abriu junto com o Windows, então só aparece o ícone, sem falar nada"""
     global _janela, _ativador
+    from ui.bandeja import abrir_bandeja
     from ui.interface import JarvisInterface
 
     print("=" * 50)
@@ -487,9 +494,12 @@ def main():
     print("=" * 50)
 
     # Sem o Gemini, os comandos rápidos continuam funcionando
-    problema = verificar_gemini()
+    # Logo que o Windows abre, a internet pode não ter conectado ainda
+    problema = None if escondido else verificar_gemini()
     print("\n[Boot] Sistemas prontos.")
-    if problema:
+    if escondido:
+        pass
+    elif problema:
         falar(f"Sistemas inicializados, mas só com os comandos rápidos. {problema}")
     else:
         falar("Sistemas inicializados e Gemini conectado.")
@@ -506,24 +516,33 @@ def main():
 
     ATALHO = 'f9'
     keyboard.add_hotkey(ATALHO, ativador.pedir_comando)
-    keyboard.add_hotkey('esc', _encerrar.set)
     # Sem isto o Tkinter engole o Ctrl+C do terminal
     signal.signal(signal.SIGINT, lambda *_: _encerrar.set())
     print(f"[Ready] Diga '{WAKE_WORD}' ou pressione '{ATALHO}' para falar")
     print("[Ready] Enquanto ele fala, os dois fazem ele parar e ouvir você")
-    print("[Ready] Pressione 'ESC', feche a janela ou diga 'encerrar' para sair\n")
+    bandeja = abrir_bandeja(_mostrar, _encerrar)
+    if bandeja:
+        print("[Ready] Fechar a janela só a esconde; o ícone fica perto do relógio")
+        print("[Ready] Para sair, diga 'encerrar' ou use o botão direito no ícone\n")
+    else:
+        print("[Ready] Feche a janela ou diga 'encerrar' para sair\n")
 
     threading.Thread(target=ativador.rodar, daemon=True).start()
     threading.Thread(target=vigia.rodar, daemon=True).start()
     # O Tkinter precisa rodar na thread principal
-    _janela.rodar()
+    _janela.rodar(_mostrar, bandeja, escondido)
 
     print("[Shutdown] Encerrando aplicação...")
     keyboard.unhook_all_hotkeys()
     parar()
     falar("Desligando sistemas. Até logo.", aguardar=True)
     reset_microphone()
+    if bandeja:
+        bandeja.fechar()
 
 
 if __name__ == "__main__":
-    main()
+    if ser_o_unico(_mostrar, _encerrar):
+        main(escondido="--escondido" in sys.argv)
+    else:
+        print("O Jarvis já está aberto.")
