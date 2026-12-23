@@ -1,4 +1,5 @@
 import subprocess
+import threading
 import psutil
 import time
 import keyboard
@@ -17,6 +18,9 @@ from services.obsidian_service import buscar_aprendizado
 # Ex: "manda mensagem pra mãe" → aguarda a mensagem na próxima fala
 # ------------------------------------------------------------------
 _estado_pendente: dict | None = None
+
+# Sinalizado por ESC ou pelo comando de voz "encerrar"; main() espera por ele
+_encerrar = threading.Event()
 
 
 def _limpar_estado():
@@ -155,7 +159,9 @@ def ciclo_de_comando():
                 if infos:
                     resultado["resposta"] += f" (Também sei que: {'; '.join(infos[:2])})"
 
-    executar(resultado)
+    if executar(resultado) is False:
+        _encerrar.set()
+        return
     print("\n[Standby] Aperte F9 para falar novamente...")
 
 
@@ -172,13 +178,19 @@ def main():
     falar("Sistemas inicializados e Ollama conectado.")
 
     ATALHO = 'f9'
+    _encerrar.clear()
     keyboard.add_hotkey(ATALHO, ciclo_de_comando)
+    keyboard.add_hotkey('esc', _encerrar.set)
     print(f"[Ready] Pressione '{ATALHO}' para falar")
-    print("[Ready] Pressione 'ESC' para encerrar\n")
+    print("[Ready] Pressione 'ESC' ou diga 'encerrar' para fechar\n")
 
-    keyboard.wait('esc')
+    # O timeout mantém o Ctrl+C funcionando no Windows
+    while not _encerrar.wait(0.5):
+        pass
+
     print("[Shutdown] Encerrando aplicação...")
-    falar("Desligando sistemas. Até logo.")
+    keyboard.unhook_all_hotkeys()
+    falar("Desligando sistemas. Até logo.", aguardar=True)
     reset_microphone()
 
 

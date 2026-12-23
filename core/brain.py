@@ -443,6 +443,22 @@ def obter_contexto_obsidian(comando):
 
 
 # ------------------------------------------------------------------
+# Encerrar o Jarvis — só quando a frase inteira é o comando.
+# "desligar" no meio de outra frase (ex: uma mensagem) não pode fechar o app.
+# ------------------------------------------------------------------
+_COMANDO_ENCERRAR = re.compile(
+    r"(jarvis )?(por favor )?(pode )?"
+    r"(encerrar|encerra|encerre|desligar|desliga|desligue|goodbye)"
+    r"( (o )?(jarvis|sistema|assistente))?( agora)?( por favor)?"
+)
+
+
+def eh_comando_encerrar(comando: str) -> bool:
+    texto = " ".join(re.sub(r"[.,!?]", " ", comando.lower()).split())
+    return _COMANDO_ENCERRAR.fullmatch(texto) is not None
+
+
+# ------------------------------------------------------------------
 # Processador principal
 # ------------------------------------------------------------------
 
@@ -452,6 +468,11 @@ def processar_comando(comando):
     Retorna um dict de resultado ou None (para a IA processar).
     """
     comando_lower = comando.lower()
+
+    # ── 0. ENCERRAR — antes de "fechar app", que trataria "encerrar o jarvis"
+    #    como um processo do Windows a ser finalizado
+    if eh_comando_encerrar(comando):
+        return {"acao": "encerrar", "parametro": "", "resposta": ""}
 
     # ── 1. MEMÓRIA — gatilhos amplos ─────────────────────────────────
     resultado_memoria = extrair_informacao_aprendizado(comando)
@@ -907,11 +928,6 @@ def processar_comando(comando):
     if any(w in comando_lower for w in ["gerenciador de tarefas", "task manager"]):
         r = controlar_janela("gerenciador_tarefas")
         return {"acao": "falar", "parametro": "", "resposta": r["mensagem"]}
-
-    # ── 12. ENCERRAR ──────────────────────────────────────────────────
-    if any(w in comando_lower for w in ["encerrar", "desligar", "goodbye"]):
-        return {"acao": "encerrar", "parametro": "", "resposta": ""}
-
 
     # ── WHATSAPP ─────────────────────────────────────────────────────
     _GATILHOS_WA_MSG = [
