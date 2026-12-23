@@ -224,6 +224,9 @@ class JarvisInterface:
 
 **Framework:** CustomTkinter (moderna, escura)
 
+#### `orbe.py` - DESENHO ANIMADO
+**Responsabilidade:** Desenhar, com o Pillow, o círculo que muda de cor e de movimento conforme o `Estado` definido em `core/ativacao.py`
+
 ---
 
 ### ⚙️ config.py - CONFIGURAÇÃO CENTRAL

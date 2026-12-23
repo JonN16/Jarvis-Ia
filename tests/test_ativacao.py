@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.ativacao import Ativador
+from core.ativacao import Ativador, Estado
 
 
 class DetectorFalso:
@@ -46,15 +46,20 @@ class TesteAtivacao(unittest.TestCase):
         self.comandos = 0
         self.microfone_livre = []
         self.status = []
+        self.estados = []
 
     def _ciclo(self):
         self.microfone_livre.append(not self.detector.microfone_aberto)
         self.comandos += 1
         self.liberar_comando.wait(5)
 
+    def _mudar_status(self, texto, estado):
+        self.status.append(texto)
+        self.estados.append(estado)
+
     def _iniciar(self, criar=None, ciclo=None):
         self.ativador = Ativador(ciclo or self._ciclo, self.encerrar,
-                                 criar or (lambda: self.detector), self.status.append)
+                                 criar or (lambda: self.detector), self._mudar_status)
         t = threading.Thread(target=self.ativador.rodar, daemon=True)
         t.start()
         self.addCleanup(t.join, 5)
@@ -100,6 +105,9 @@ class TesteAtivacao(unittest.TestCase):
         self._ate(lambda: self.detector.microfone_aberto)
         self.ativador.pausar()
         self._ate(lambda: self.status[-1].startswith("Parado"))
+        self._ate(lambda: len(self.estados) == len(self.status))
+        self.assertEqual(self.estados,
+                         [Estado.PREPARANDO, Estado.ESPERANDO, Estado.PARADO])
         self.detector.ouviu_frase.set()
         time.sleep(0.3)
         self.assertFalse(self.detector.microfone_aberto)

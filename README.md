@@ -46,7 +46,8 @@ Jarvis-Ia/
 │   └── system_service.py # Controle do sistema
 │
 └── ui/
-    └── interface.py      # Interface gráfica
+    ├── interface.py      # Interface gráfica
+    └── orbe.py           # Desenho animado do estado
 ```
 
 ## 🚀 Como Usar
@@ -112,6 +113,7 @@ LANGUAGE = "pt-BR"          # Idioma
 - **pyttsx3** - Síntese de voz
 - **google-genai** - API do Gemini
 - **customtkinter** - Interface gráfica
+- **pillow** - Desenho animado da janela
 - **openwakeword** - Detecção de "hey jarvis" (os modelos prontos só permitem uso não comercial)
 - **psutil** - Informações do sistema
 - **keyboard** - Controle de teclado

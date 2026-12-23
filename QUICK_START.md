@@ -57,7 +57,7 @@ Quando a janela mostrar "Diga 'hey jarvis' ou aperte F9", diga "**hey jarvis**" 
 - [ ] `GEMINI_API_KEY` configurada?
 - [ ] Microfone funciona?
 - [ ] Consegue ouvir o Jarvis falar?
-- [ ] A janela muda para "Ouvindo..." quando você diz "hey jarvis"?
+- [ ] A janela muda para "Ouvindo..." e o círculo fica dourado quando você diz "hey jarvis"?
 
 ## 🔧 Se Algo Quebrar
 
