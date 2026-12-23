@@ -10,7 +10,8 @@ Um assistente de voz profissional baseado em Python com IA local usando Ollama.
 - ✅ Estrutura modular e profissional
 - ✅ Comandos rápidos (sem IA)
 - ✅ Sistema de memória
-- ✅ Interface moderna com CustomTkinter
+- ✅ Ativação por voz com "hey jarvis", detectada no próprio computador
+- ✅ Janela com status e último comando (CustomTkinter)
 - ✅ Controle de Windows
 - ✅ Automação de aplicativos
 - ✅ Integração com Spotify (play, pause, busca e volume)
@@ -30,6 +31,8 @@ jarvis_projeto/
 │   ├── brain.py          # Processamento de IA (comandos rápidos)
 │   ├── voice.py          # Síntese de voz
 │   ├── listener.py       # Reconhecimento de voz
+│   ├── wake_word.py      # Detecção de "hey jarvis"
+│   ├── ativacao.py       # Ativação por voz, F9 e botões
 │   ├── memory.py         # Sistema de memória
 │   └── actions.py        # Execução de ações
 │
@@ -79,19 +82,27 @@ python main.py
 
 ## 🎤 Como Usar o Jarvis
 
-Diga "**jarvis**" para ativar e então seu comando:
+1. Diga "**hey jarvis**", com pronúncia em inglês, ou aperte **F9** ou o botão **Iniciar**.
+2. Espere ele responder "Diga seu comando".
+3. Fale o comando:
+   - "abre spotify" - Abre o Spotify
+   - "abre chrome" - Abre o navegador
+   - "qual é sua cor favorita?" - Conversa com IA
+   - "encerrar" - Desliga o assistente
 
-- "jarvis abre spotify" - Abre o Spotify
-- "jarvis abre chrome" - Abre o navegador
-- "jarvis qual é sua cor favorita?" - Conversa com IA
-- "jarvis encerrar" - Desliga o assistente
+O botão **Parar** fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Para sair, diga "encerrar", aperte ESC ou feche a janela.
+
+### Privacidade
+
+Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita.
 
 ## ⚙️ Configurações
 
 Edite `config.py` para personalizar:
 
 ```python
-WAKE_WORD = "jarvis"        # Palavra-chave
+WAKE_WORD = "hey jarvis"    # Frase de ativação (modelo do openWakeWord)
+WAKE_WORD_SENSIBILIDADE = 0.5  # Menor = ativa com mais facilidade
 VOICE_RATE = 190            # Velocidade da voz
 MODEL_NAME = "llama3.2:3b"  # Modelo Ollama
 LANGUAGE = "pt-BR"          # Idioma
@@ -103,6 +114,7 @@ LANGUAGE = "pt-BR"          # Idioma
 - **pyttsx3** - Síntese de voz
 - **requests** - HTTP para Ollama
 - **customtkinter** - Interface gráfica
+- **openwakeword** - Detecção de "hey jarvis" (os modelos prontos só permitem uso não comercial)
 - **psutil** - Informações do sistema
 - **keyboard** - Controle de teclado
 - **pyautogui** - Controle de mouse
@@ -113,8 +125,8 @@ LANGUAGE = "pt-BR"          # Idioma
 ## 🔄 Fluxo de Funcionamento
 
 ```
-1. Ouvir comando do usuário
-2. Verificar se contém "jarvis" (wake word)
+1. Esperar "hey jarvis", F9 ou o botão Iniciar
+2. Ouvir comando do usuário
 3. Tentar processar como comando rápido (sem IA)
 4. Se não for comando rápido, consultar Ollama
 5. Executar ação retornada pela IA
@@ -130,7 +142,7 @@ LANGUAGE = "pt-BR"          # Idioma
 - [ ] Automação de tarefas
 
 ### Melhorias Avançadas
-- [ ] Wake word real (sem "jarvis" explícito)
+- [x] Ativação por voz ("hey jarvis")
 - [ ] Whisper offline (detecção de som)
 - [ ] RAG (Retrieval Augmented Generation)
 - [ ] Múltiplos modelos Ollama
@@ -148,6 +160,12 @@ LANGUAGE = "pt-BR"          # Idioma
 - Verifique o microfone
 - Tente falar mais alto e claro
 - Certifique-se de que nenhum ruído está interferindo
+
+### "hey jarvis" não ativa, ou ativa sozinho
+- Na primeira execução é preciso internet para baixar o modelo (cerca de 9 MB)
+- Pronuncie como em inglês, ou diminua `WAKE_WORD_SENSIBILIDADE` em `config.py` (por exemplo, 0.3)
+- Se ele ativar sozinho, aumente o valor (por exemplo, 0.7)
+- O F9 continua funcionando mesmo sem a ativação por voz
 
 ### Erro: Imports não encontrados
 - Reative o ambiente virtual

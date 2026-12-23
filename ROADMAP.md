@@ -15,10 +15,7 @@
   ```bash
   pip install openai-whisper
   ```
-- [ ] **Wake Word Real** - Detectar "jarvis" sem dizer explicitamente
-  ```bash
-  pip install pywakeword
-  ```
+- [x] **Ativação por voz** - Detectar "hey jarvis" no próprio computador (openWakeWord)
 - [ ] **Áudio de Qualidade** - Melhorar síntese de voz
   ```bash
   pip install elevenlabs

@@ -21,9 +21,26 @@ _SIMULADOS = [
     "config", "services.app_finder", "services.spotify_service",
     "services.obsidian_service", "services.system_service",
     "services.windows_service", "services.whatsapp_service",
-    "services.ollama_service",
+    "services.ollama_service", "ui.interface", "core.wake_word",
 ]
-_REAIS = ["main", "core.actions", "core.brain", "core.listener", "core.voice", "core.memory"]
+_REAIS = ["main", "core.actions", "core.ativacao", "core.brain", "core.listener", "core.voice", "core.memory"]
+
+
+class JanelaFalsa:
+    """Fica aberta até o encerramento, como a janela real, e guarda os status"""
+
+    def __init__(self, ao_iniciar, ao_parar, encerrar):
+        self.encerrar = encerrar
+        self.status = []
+
+    def rodar(self):
+        self.encerrar.wait()
+
+    def atualizar_status(self, texto):
+        self.status.append(texto)
+
+    def atualizar_comando(self, comando):
+        pass
 
 
 class TesteEncerrar(unittest.TestCase):
@@ -34,6 +51,10 @@ class TesteEncerrar(unittest.TestCase):
         self.addCleanup(p.stop)
         for nome in _REAIS:
             sys.modules.pop(nome, None)
+
+        self.mocks["ui.interface"].JarvisInterface = JanelaFalsa
+        # Sem detector, só o F9 ativa o Jarvis
+        self.mocks["core.wake_word"].DetectorWakeWord.side_effect = ImportError
 
         self.main = importlib.import_module("main")
         self.brain = sys.modules["core.brain"]
@@ -56,6 +77,10 @@ class TesteEncerrar(unittest.TestCase):
             p = patch.object(self.main, alvo, return_value=True)
             p.start()
             self.addCleanup(p.stop)
+        # Aqui main() roda fora da thread principal, onde signal não funciona
+        p = patch.object(self.main, "signal")
+        p.start()
+        self.addCleanup(p.stop)
 
     def _iniciar(self):
         t = threading.Thread(target=self.main.main, daemon=True)
@@ -68,7 +93,14 @@ class TesteEncerrar(unittest.TestCase):
 
     def _dizer(self, frase):
         with patch.object(self.main, "ouvir", return_value=frase):
+            inicio = len(self.main._janela.status)
             self.teclas["f9"]()
+            # O comando roda em outra thread: espera ele terminar
+            limite = time.time() + 5
+            while time.time() < limite and not self.main._encerrar.is_set():
+                if any("Aperte F9" in s for s in self.main._janela.status[inicio + 1:]):
+                    break
+                time.sleep(0.01)
 
     def _confirmar_encerrado(self, app):
         app.join(5)
@@ -94,6 +126,11 @@ class TesteEncerrar(unittest.TestCase):
             "acao": "encerrar", "parametro": "", "resposta": "Certo."}
         with patch.object(self.main, "obter_contexto_obsidian", return_value=""):
             self._dizer("vamos parar por hoje")
+        self._confirmar_encerrado(app)
+
+    def test_fechar_a_janela_encerra(self):
+        app = self._iniciar()
+        self.main._janela.encerrar.set()
         self._confirmar_encerrado(app)
 
     def test_outro_comando_nao_fecha(self):

@@ -97,6 +97,7 @@ Jarvis
 ├── Python 3.x (Linguagem de programação)
 ├── pyttsx3 (Fala - converte texto em voz)
 ├── SpeechRecognition (Ouve - converte voz em texto)
+├── openwakeword (Detecta "hey jarvis" no computador)
 ├── customtkinter (Interface - tela bonita)
 ├── requests (Comunica com Ollama)
 ├── psutil (Info do sistema)
@@ -124,13 +125,13 @@ Jarvis
 
 ### Teste Rápido
 
-Diga esses comandos para o Jarvis:
+Diga "**hey jarvis**" (pronúncia em inglês) ou aperte **F9**, espere ele responder "Diga seu comando" e fale um destes:
 
 ```
-"jarvis olá"
-"jarvis abre spotify"
-"jarvis qual é sua cor favorita?"
-"jarvis encerrar"
+"olá"
+"abre spotify"
+"qual é sua cor favorita?"
+"encerrar"
 ```
 
 ### Se Algo Não Funcionar
@@ -172,7 +173,8 @@ Quando tudo estiver funcionando:
 - ✅ Deixe Ollama sempre aberto
 - ✅ Se vir erro de distutils → instale `pip install setuptools`
 - ✅ Se PyAudio falhar → tente `pip install pyaudio==0.2.14`
-- ✅ Ctrl+C para parar o Jarvis
+- ✅ ESC, fechar a janela ou Ctrl+C no terminal para parar o Jarvis
+- ✅ Na primeira execução, fique conectado à internet: o modelo do "hey jarvis" é baixado (cerca de 9 MB)
 
 ---
 

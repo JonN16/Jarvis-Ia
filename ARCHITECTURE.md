@@ -5,10 +5,19 @@
 ```
 ┌──────────────────────────────────────────────────────────┐
 │                     USUÁRIO                               │
-│                 (Fala "jarvis...")                        │
+│        (Diz "hey jarvis", aperta F9 ou Iniciar)           │
 └──────────────────────┬───────────────────────────────────┘
                        │
                        ▼
+        ┌──────────────────────────┐
+        │   core/ativacao.py       │
+        │   core/wake_word.py      │
+        │                          │
+        │  - Detecta a frase no PC │
+        │  - Libera o microfone    │
+        └──────────┬───────────────┘
+                   │
+                   ▼
         ┌──────────────────────────┐
         │   core/listener.py       │
         │   (Speech Recognition)   │
@@ -18,7 +27,7 @@
         │  - Retorna comando       │
         └──────────┬───────────────┘
                    │
-                   ▼ (comando = "jarvis xyz...")
+                   ▼ (comando = "abre spotify")
         ┌──────────────────────────┐
         │   core/brain.py          │
         │   (Fast Commands)        │
@@ -80,14 +89,21 @@
 - Tratamento de erros global
 
 ```python
-while True:
-    comando = ouvir()          # listener.py
-    if WAKE_WORD in comando:
-        resultado_rapido = processar_comando(comando)  # brain.py
-        if not resultado_rapido:
-            resultado = pensar(comando)                # ollama_service.py
-        executar(resultado)                            # actions.py
+def ciclo_de_comando():
+    comando = ouvir()                      # listener.py
+    resultado = processar_comando(comando) # brain.py
+    if not resultado:
+        resultado = pensar(comando)        # ollama_service.py
+    executar(resultado)                    # actions.py
 ```
+
+A janela roda na thread principal, como o Tkinter exige. A espera e os comandos rodam em outra thread, controlada por `ativacao.py`.
+
+#### `ativacao.py` - QUANDO OUVIR
+**Responsabilidade:** Iniciar um comando por voz, F9 ou botão, um de cada vez. Se o detector ou o microfone falhar, o F9 continua valendo.
+
+#### `wake_word.py` - FRASE DE ATIVAÇÃO
+**Responsabilidade:** Detectar "hey jarvis" com o openWakeWord, sem enviar áudio para a internet. O microfone é liberado antes de o `listener.py` abri-lo.
 
 #### `listener.py` - ENTRADA DE VOZ
 **Responsabilidade:** Capturar e transcrever voz
@@ -196,11 +212,12 @@ encerrar_processo(nome)   # Kill process
 ### 🎨 ui/ (Interface)
 
 #### `interface.py` - GUI MODERNA
-**Responsabilidade:** Visualização moderna (ainda não integrada)
+**Responsabilidade:** Mostrar o status e o último comando
 
 ```python
 class JarvisInterface:
-    # Botões Start/Stop
+    # Botões Iniciar/Parar
+    # Outras threads mudam os textos por uma fila
     # Exibe status
     # Mostra comandos
     # Tema escuro
@@ -218,7 +235,8 @@ Todos os valores customizáveis em um único lugar:
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL_NAME = "llama3.2:3b"
 VOICE_RATE = 190
-WAKE_WORD = "jarvis"
+WAKE_WORD = "hey jarvis"
+WAKE_WORD_SENSIBILIDADE = 0.5
 APPS = {"spotify": "spotify", ...}
 ```
 
@@ -229,7 +247,7 @@ APPS = {"spotify": "spotify", ...}
 ### Cenário 1: Comando Rápido (< 100ms)
 
 ```
-Usuário: "jarvis abre spotify"
+Usuário: "hey jarvis" → "abre spotify"
               ↓
         listener.py captura
               ↓
@@ -245,7 +263,7 @@ Usuário: "jarvis abre spotify"
 ### Cenário 2: Comando com IA (2-5s)
 
 ```
-Usuário: "jarvis qual é sua cor favorita?"
+Usuário: "hey jarvis" → "qual é sua cor favorita?"
               ↓
         listener.py captura
               ↓
@@ -408,8 +426,8 @@ def executar(resultado):
 Todos os prints vão para console com [tags]:
 ```
 [Boot] Inicializando...
-[Processando] Comando detectado: jarvis abre spotify
-[Info] Usando comando rápido
+[Processando] Comando: abre spotify
+[Info] Comando direto detectado.
 [Shutdown] Encerrando aplicação
 ```
 

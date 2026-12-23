@@ -1,6 +1,7 @@
 import subprocess
 import threading
 import psutil
+import signal
 import time
 import keyboard
 from core.listener import ouvir, reset_microphone
@@ -11,6 +12,8 @@ from services.whatsapp_service import controlar_whatsapp
 from core.voice import falar
 from core.memory import adicionar_historico as salvar_historico_disco
 from services.obsidian_service import buscar_aprendizado
+from core.ativacao import Ativador
+from config import WAKE_WORD
 
 
 # ------------------------------------------------------------------
@@ -19,7 +22,7 @@ from services.obsidian_service import buscar_aprendizado
 # ------------------------------------------------------------------
 _estado_pendente: dict | None = None
 
-# Sinalizado por ESC ou pelo comando de voz "encerrar"; main() espera por ele
+# Sinalizado por ESC, pela janela ou pelo comando de voz "encerrar"; main() espera por ele
 _encerrar = threading.Event()
 
 
@@ -70,6 +73,16 @@ def verificar_ollama():
         return False
 
 
+# Janela aberta por main(); None quando o ciclo roda sem ela
+_janela = None
+
+
+def _mostrar_status(texto):
+    print(f"[Status] {texto}")
+    if _janela:
+        _janela.atualizar_status(texto)
+
+
 def ciclo_de_comando():
     global _estado_pendente
 
@@ -87,11 +100,15 @@ def ciclo_de_comando():
         print("\n[Ouvindo] Como posso ajudar?")
         falar("Diga seu comando.")
 
+    _mostrar_status("Ouvindo...")
     comando = ouvir()
     if not comando:
         return
 
     print(f"[Processando] Comando: {comando}")
+    if _janela:
+        _janela.atualizar_comando(comando)
+    _mostrar_status("Processando...")
     salvar_historico_disco(comando)
 
     # ── Estado pendente — resolve antes de qualquer outra coisa ──────
@@ -101,7 +118,6 @@ def ciclo_de_comando():
         adicionar_ao_historico("user", comando)
         adicionar_ao_historico("assistant", resultado_pendente.get("resposta", ""))
         executar(resultado_pendente)
-        print("\n[Standby] Aperte F9 para falar novamente...")
         return
 
     # ── Limpar histórico ──────────────────────────────────────────────
@@ -109,7 +125,6 @@ def ciclo_de_comando():
                                            "nova conversa", "recomeçar conversa", "zerar conversa"]):
         limpar_historico()
         falar("Histórico de conversa limpo. Podemos começar do zero.")
-        print("\n[Standby] Aperte F9 para falar novamente...")
         return
 
     # ── Passo 1: comando rápido (brain.py) ────────────────────────────
@@ -129,7 +144,6 @@ def ciclo_de_comando():
             executar({"acao": "falar", "parametro": "",
                       "resposta": resultado.get("resposta", "")})
             print(f"[Aguardando] Estado: {_estado_pendente}")
-            print("[Standby] Aperte F9 para continuar...")
             return
 
         adicionar_ao_historico("user", comando)
@@ -162,10 +176,18 @@ def ciclo_de_comando():
     if executar(resultado) is False:
         _encerrar.set()
         return
-    print("\n[Standby] Aperte F9 para falar novamente...")
+
+
+def _criar_detector():
+    # Importado aqui para que o F9 funcione mesmo sem o openWakeWord
+    from core.wake_word import DetectorWakeWord
+    return DetectorWakeWord()
 
 
 def main():
+    global _janela
+    from ui.interface import JarvisInterface
+
     print("=" * 50)
     print("  JARVIS - Professional AI Assistant")
     print("=" * 50)
@@ -177,16 +199,21 @@ def main():
     print("\n[Boot] Sistemas prontos.")
     falar("Sistemas inicializados e Ollama conectado.")
 
-    ATALHO = 'f9'
     _encerrar.clear()
-    keyboard.add_hotkey(ATALHO, ciclo_de_comando)
-    keyboard.add_hotkey('esc', _encerrar.set)
-    print(f"[Ready] Pressione '{ATALHO}' para falar")
-    print("[Ready] Pressione 'ESC' ou diga 'encerrar' para fechar\n")
+    ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status)
+    _janela = JarvisInterface(ativador.pedir_comando, ativador.pausar, _encerrar)
 
-    # O timeout mantém o Ctrl+C funcionando no Windows
-    while not _encerrar.wait(0.5):
-        pass
+    ATALHO = 'f9'
+    keyboard.add_hotkey(ATALHO, ativador.pedir_comando)
+    keyboard.add_hotkey('esc', _encerrar.set)
+    # Sem isto o Tkinter engole o Ctrl+C do terminal
+    signal.signal(signal.SIGINT, lambda *_: _encerrar.set())
+    print(f"[Ready] Diga '{WAKE_WORD}' ou pressione '{ATALHO}' para falar")
+    print("[Ready] Pressione 'ESC', feche a janela ou diga 'encerrar' para sair\n")
+
+    threading.Thread(target=ativador.rodar, daemon=True).start()
+    # O Tkinter precisa rodar na thread principal
+    _janela.rodar()
 
     print("[Shutdown] Encerrando aplicação...")
     keyboard.unhook_all_hotkeys()
