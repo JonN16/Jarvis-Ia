@@ -108,9 +108,12 @@ class TesteServico(unittest.TestCase):
             self.addCleanup(p.stop)
         self.lido = {"grade": GRADE, "notas": NOTAS, "estrutura": [],
                      "nomes": {"SSC0621": "Modelagem", "SMA0353": "Cálculo I"}}
-        p = patch.object(servico, "ler_site", side_effect=lambda *_: self.lido)
+        p = patch.object(servico, "ler_site", side_effect=self._ler)
         self.ler_site = p.start()
         self.addCleanup(p.stop)
+
+    def _ler(self, siglas_sem_nome, diagnostico, lido):
+        lido.update(self.lido)
 
     # 2026-12-23 é uma quarta-feira
     def _aulas(self, frase, hora="10:00"):
@@ -164,6 +167,16 @@ class TesteServico(unittest.TestCase):
         self.assertEqual(falas, ["Li o Júpiter."])
         self.assertIn("Acabei de ler", servico.atualizar(avisar))
         self.assertEqual(self.ler_site.call_count, 1)
+
+    def test_cancelar_no_meio_guarda_o_diagnostico(self):
+        def cancelar(siglas_sem_nome, diagnostico, lido):
+            lido["estrutura"] = [{"pagina": "Grade horária"}]
+            raise KeyboardInterrupt
+
+        self.ler_site.side_effect = cancelar
+        self.assertEqual(servico.main(), 1)
+        self.assertEqual(json.loads(servico.DIAGNOSTICO.read_text(encoding="utf-8")), [{"pagina": "Grade horária"}])
+        self.assertFalse(servico.ARQUIVO.exists())
 
     def test_falha_e_avisada_e_deixa_tentar_de_novo(self):
         self.ler_site.side_effect = servico.ErroJupiter("Você fechou a janela.")

@@ -60,7 +60,8 @@ class TesteSite(unittest.TestCase):
                 contexto.route("**/*", teste._atender)
                 return contexto
 
-        for nome, valor in [("_abrir_navegador", Navegador), ("PAUSA", 0), ("ESPERA_TELA", 5)]:
+        for nome, valor in [("_abrir_navegador", Navegador), ("PAUSA", 0), ("ESPERA_TELA", 5),
+                            ("ESPERA_QUADRO", 1), ("ESPERA_DADOS", 1)]:
             p = patch.object(site, nome, valor)
             p.start()
             self.addCleanup(p.stop)
@@ -73,6 +74,8 @@ class TesteSite(unittest.TestCase):
     def _atender(self, rota):
         nome = rota.request.url.split("?")[0].rsplit("/", 1)[-1]
         self.visitadas.append(nome)
+        if nome == "nunca":
+            return  # sem resposta, o quadro nunca termina de carregar
         rota.fulfill(body=_PAGINAS.get(nome, ""), content_type="text/html; charset=utf-8")
 
     def test_le_grade_e_notas(self):
@@ -90,6 +93,29 @@ class TesteSite(unittest.TestCase):
         texto = str(lido["estrutura"])
         for dado in ["Fulano", "7654321", "SMA0353", "8,0"]:
             self.assertNotIn(dado, texto)
+
+    def test_quadro_travado_nao_para_a_leitura(self):
+        """No site real, a leitura ficou parada para sempre numa página assim"""
+        telas = {"notas": '<iframe src="nunca"></iframe>' + _PAGINAS["notas"]}
+        with patch.dict(_PAGINAS, telas), patch.object(site, "ESPERA_TELA", 2):
+            lido = site.ler_site(lambda grade: [], diagnostico=True)
+        self.assertEqual([n["nota"] for n in ler_notas(lido["notas"])], ["8,0"])
+        self.assertIn("creditos", self.visitadas)
+        notas = next(p for p in lido["estrutura"] if p.get("caminho", "").endswith("/notas"))
+        self.assertEqual(notas["situacao"], "TimeoutError")
+
+    def test_pagina_que_nao_responde_e_pulada(self):
+        with patch.dict(_PAGINAS, {"notas": "<script>setTimeout(() => { for (;;); }, 100)</script>"}), \
+                patch.object(site, "ESPERA_TELA", 2):
+            lido = site.ler_site(lambda grade: [])
+        self.assertEqual(lido["notas"], [])
+        self.assertTrue(ler_aulas(lido["grade"]))
+
+    def test_para_no_limite_de_tempo(self):
+        with patch.object(site, "LIMITE_LEITURA", 0):
+            lido = site.ler_site(lambda grade: [])
+        self.assertTrue(lido["grade"])
+        self.assertNotIn("notas", self.visitadas)
 
     def test_desiste_se_ninguem_entrar(self):
         with patch.object(site, "ESPERA_LOGIN", 1), patch.dict(_PAGINAS, {"webLogin.jsp": "<form></form>"}):

@@ -44,6 +44,13 @@ def _salvar(dados: dict):
     temporario.replace(ARQUIVO)
 
 
+def _salvar_diagnostico(estrutura: list[dict]):
+    PASTA.mkdir(parents=True, exist_ok=True)
+    DIAGNOSTICO.write_text(json.dumps(estrutura, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"\nDiagnóstico salvo em: {DIAGNOSTICO}")
+    print("Ele tem só o formato das telas, com letras e números trocados. Dê uma olhada antes de enviar.\n")
+
+
 # ----------------------------------------------------------------------
 # Leitura do site
 # ----------------------------------------------------------------------
@@ -56,10 +63,13 @@ def _ler_e_guardar(diagnostico=False) -> str:
         siglas = {a["sigla"] for a in ler_aulas(grade) or []}
         return sorted(siglas - nomes.keys())[:15]
 
-    lido = ler_site(siglas_sem_nome, diagnostico)
-    if diagnostico:
-        PASTA.mkdir(parents=True, exist_ok=True)
-        DIAGNOSTICO.write_text(json.dumps(lido["estrutura"], ensure_ascii=False, indent=1), encoding="utf-8")
+    lido = {}
+    try:
+        ler_site(siglas_sem_nome, diagnostico, lido)
+    finally:
+        # Vale também para a leitura cancelada no meio, para não repetir o login à toa
+        if lido.get("estrutura"):
+            _salvar_diagnostico(lido["estrutura"])
 
     aulas, notas = ler_aulas(lido["grade"]), ler_notas(lido["notas"])
     novas = notas_novas(antes.get("notas"), notas)
@@ -219,8 +229,9 @@ def main() -> int:
     except ErroJupiter as e:
         print(e)
         return 1
-    print(f"\nDiagnóstico salvo em: {DIAGNOSTICO}")
-    print("Ele tem só o formato das telas, com letras e números trocados. Dê uma olhada antes de enviar.")
+    except KeyboardInterrupt:
+        print("Leitura cancelada.")
+        return 1
     return 0
 
 

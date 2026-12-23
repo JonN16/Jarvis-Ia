@@ -18,6 +18,9 @@ _LINK_GRADE = 'a[href*="gradeHoraria"]'
 
 ESPERA_LOGIN = 300   # segundos para a pessoa entrar
 ESPERA_TELA = 20
+ESPERA_DADOS = 8     # para as tabelas da tela se encherem
+ESPERA_QUADRO = 5    # uma parte da página que não responde é pulada
+LIMITE_LEITURA = 180  # depois do login; o que não der tempo fica de fora
 PAUSA = 2            # entre uma página e outra, para não pesar no site
 MAX_PAGINAS = 12
 
@@ -53,6 +56,11 @@ _JS_TABELAS = r"""
 }
 """
 
+_JS_LINKS = r"""
+() => [...document.querySelectorAll('a[href]')]
+  .map(a => [a.textContent.replace(/\s+/g, ' ').trim(), a.getAttribute('href')])
+"""
+
 
 class ErroJupiter(Exception):
     """A mensagem é falada para a pessoa"""
@@ -78,14 +86,10 @@ def _esperar_login(contexto):
             raise ErroJupiter("Você fechou a janela do Júpiter, então não li nada.")
         for pagina in paginas:
             try:
-                if pagina.query_selector(_LINK_GRADE):
-                    return pagina
+                pagina.wait_for_selector(_LINK_GRADE, state="attached", timeout=1000)
+                return pagina
             except Error:
-                pass  # a página estava trocando
-        try:
-            paginas[0].wait_for_timeout(1000)
-        except Error:
-            pass  # a janela fechou; a próxima volta confere
+                pass  # ainda não entrou, ou a página estava trocando
     raise ErroJupiter("O tempo para entrar no Júpiter acabou. Quando quiser, peça de novo.")
 
 
@@ -99,21 +103,32 @@ def _minimizar(contexto, pagina):
         print(f"[Júpiter] Não consegui minimizar a janela: {e}")
 
 
+def _resumir(erro) -> str:
+    return str(erro).splitlines()[0]
+
+
+def _rodar_js(quadro, codigo):
+    """
+    Como quadro.evaluate, que espera para sempre se o quadro não termina de carregar.
+    wait_for_function tem limite de tempo; o codigo precisa devolver uma lista.
+    """
+    return quadro.wait_for_function(codigo, polling=250, timeout=ESPERA_QUADRO * 1000).json_value()
+
+
 def _tabelas(pagina) -> list[dict]:
     from playwright.sync_api import Error
     tabelas = []
     for quadro in pagina.frames:
         try:
-            tabelas += quadro.evaluate(_JS_TABELAS)
+            tabelas += _rodar_js(quadro, _JS_TABELAS)
         except Error:
-            pass  # quadro que ainda não carregou ou de outro site
+            print("    (uma parte desta tela não respondeu e foi pulada)", flush=True)
     return tabelas
 
 
 def _links(pagina) -> list[tuple[str, str]]:
     """(texto, endereço) dos links do menu que levam a outras páginas do JúpiterWeb"""
-    brutos = pagina.eval_on_selector_all(
-        "a[href]", "links => links.map(a => [a.textContent.replace(/\\s+/g, ' ').trim(), a.getAttribute('href')])")
+    brutos = _rodar_js(pagina.main_frame, _JS_LINKS)
     links = {}
     for texto, href in brutos:
         url = urljoin(pagina.url, href)
@@ -135,85 +150,123 @@ def _escolher(links, regex):
 
 def _ler_grade(pagina) -> list[dict]:
     from playwright.sync_api import Error
-    pagina.goto(urljoin(pagina.url, pagina.get_attribute(_LINK_GRADE, "href")))
+    espera = ESPERA_TELA * 1000
     try:
+        pagina.goto(urljoin(pagina.url, pagina.get_attribute(_LINK_GRADE, "href", timeout=espera)), timeout=espera)
         # O botão só funciona depois que a lista de cursos carrega
-        pagina.wait_for_selector('option[value="1"]', state="attached", timeout=ESPERA_TELA * 1000)
-        pagina.click("#buscar", timeout=ESPERA_TELA * 1000)
-        pagina.wait_for_selector('[aria-describedby^="tableGradeHoraria_"]', state="attached",
-                                 timeout=ESPERA_TELA * 1000)
+        pagina.wait_for_selector('option[value="1"]', state="attached", timeout=espera)
+        # Um clique comum espera a tela ser desenhada, e a janela está minimizada
+        pagina.dispatch_event("#buscar", "click", timeout=espera)
+        pagina.wait_for_selector('[aria-describedby^="tableGradeHoraria_"]', state="attached", timeout=espera)
     except Error as e:
-        print(f"[Júpiter] A grade horária não apareceu: {str(e).splitlines()[0]}")
+        print(f"    (a grade horária não apareceu: {_resumir(e)})", flush=True)
     return _tabelas(pagina)
 
 
-def _abrir_e_ler(pagina, url) -> list[dict]:
+def _abrir_e_ler(pagina, url) -> tuple[list[dict], str]:
+    """As tabelas da página e como foi a abertura: "ok" ou o tipo do problema"""
     from playwright.sync_api import Error
-    pagina.wait_for_timeout(PAUSA * 1000)
+    situacao = "ok"
     try:
-        pagina.goto(url, timeout=ESPERA_TELA * 1000)
+        pagina.wait_for_timeout(PAUSA * 1000)
+        resposta = pagina.goto(url, timeout=ESPERA_TELA * 1000)
+        tipo = resposta.headers.get("content-type", "") if resposta else ""
+        if tipo and "html" not in tipo:
+            return [], tipo.split(";")[0]  # um PDF, por exemplo
         # As tabelas são preenchidas depois que a página abre
-        pagina.wait_for_load_state("networkidle", timeout=ESPERA_TELA * 1000)
+        pagina.wait_for_load_state("networkidle", timeout=ESPERA_DADOS * 1000)
     except Error as e:
-        print(f"[Júpiter] Uma página não abriu direito: {str(e).splitlines()[0]}")
-    return _tabelas(pagina)
+        # Mesmo sem terminar de carregar, a tela pode já ter as tabelas
+        situacao = type(e).__name__
+    return _tabelas(pagina), situacao
 
 
-def _ler_nomes(pagina, siglas) -> dict[str, str]:
+def _ler_nomes(pagina, siglas, limite) -> dict[str, str]:
     from playwright.sync_api import Error
     nomes = {}
     for sigla in siglas:
-        pagina.wait_for_timeout(PAUSA * 1000)
+        if time.monotonic() > limite:
+            break
         try:
+            pagina.wait_for_timeout(PAUSA * 1000)
             pagina.goto(URL_DISCIPLINA.format(sigla), timeout=ESPERA_TELA * 1000)
-            achado = re.search(rf"Disciplina:\s*{sigla}\s*-\s*([^\n]+)", pagina.inner_text("body"))
+            texto = pagina.inner_text("body", timeout=ESPERA_QUADRO * 1000)
         except Error:
             continue
+        achado = re.search(rf"Disciplina:\s*{sigla}\s*-\s*([^\n]+)", texto)
         if achado:
             nomes[sigla] = achado[1].strip()
     return nomes
 
 
-def ler_site(siglas_sem_nome, diagnostico=False) -> dict:
+def _ler_telas(contexto, pagina, siglas_sem_nome, diagnostico, lido):
+    """Preenche lido aos poucos, para nada se perder se a leitura parar no meio"""
+    limite = time.monotonic() + LIMITE_LEITURA
+    print("Login feito. Agora é comigo: não precisa mexer em nada, leva até 3 minutos.", flush=True)
+    _minimizar(contexto, pagina)
+
+    links = _links(pagina)
+    escolhidos = _escolher(links, _RE_DIAGNOSTICO if diagnostico else _RE_NOTAS)
+    if diagnostico:
+        lido["estrutura"].append({"menu": [mascarar(texto) for texto, _ in links]})
+    total = len(escolhidos) + 1
+
+    print(f"[1 de {total}] Lendo: Grade horária", flush=True)
+    lido["grade"] = _ler_grade(pagina)
+    if diagnostico:
+        lido["estrutura"].append({"pagina": "Grade horária", "tabelas": descrever_estrutura(lido["grade"])})
+
+    for n, (texto, url) in enumerate(escolhidos, 2):
+        if time.monotonic() > limite:
+            print("O tempo acabou; vou parar por aqui com o que já li.", flush=True)
+            break
+        print(f"[{n} de {total}] Lendo: {texto}", flush=True)
+        tabelas, situacao = _abrir_e_ler(pagina, url)
+        if situacao != "ok":
+            print(f"    (não abriu por completo: {situacao})", flush=True)
+        if _RE_NOTAS.search(sem_acento(texto)):
+            lido["notas"] += tabelas
+        if diagnostico:
+            lido["estrutura"].append({
+                "pagina": mascarar(texto), "situacao": situacao,
+                # O endereço pode ter o número USP, então só vai o caminho
+                "caminho": re.sub(r"\d", "9", urlparse(url).path),
+                "tabelas": descrever_estrutura(tabelas)})
+
+    siglas = siglas_sem_nome(lido["grade"])
+    if siglas:
+        print("Buscando os nomes das disciplinas...", flush=True)
+        lido["nomes"].update(_ler_nomes(pagina, siglas, limite))
+
+
+def ler_site(siglas_sem_nome, diagnostico=False, lido=None) -> dict:
     """
     Abre a janela, espera o login e lê. siglas_sem_nome recebe as tabelas da grade
     e devolve as siglas cujo nome falta buscar.
     Retorna {"grade": tabelas, "notas": tabelas, "nomes": {...}, "estrutura": [...]}.
+    Quem passa o próprio lido fica com o que já foi lido mesmo se a leitura for cancelada.
     """
     try:
         from playwright.sync_api import Error, sync_playwright
     except ImportError:
         raise ErroJupiter("Falta instalar o Playwright. Rode de novo a instalação das dependências.")
 
-    with sync_playwright() as playwright:
-        navegador = _abrir_navegador(playwright)
-        try:
+    lido = {} if lido is None else lido
+    lido.update(grade=[], notas=[], nomes={}, estrutura=[])
+    entrou = False
+    try:
+        with sync_playwright() as playwright:
+            navegador = _abrir_navegador(playwright)
             contexto = navegador.new_context(no_viewport=True, accept_downloads=False)
             contexto.new_page().goto(URL_LOGIN)
             pagina = _esperar_login(contexto)
-            _minimizar(contexto, pagina)
-
-            links = _links(pagina)
-            grade = _ler_grade(pagina)
-            paginas = {url: _abrir_e_ler(pagina, url)
-                       for _, url in _escolher(links, _RE_DIAGNOSTICO if diagnostico else _RE_NOTAS)}
-            textos = {url: texto for texto, url in links}
-            notas = [t for url, tabelas in paginas.items()
-                     if _RE_NOTAS.search(sem_acento(textos[url])) for t in tabelas]
-            estrutura = []
-            if diagnostico:
-                estrutura = [{"menu": [mascarar(texto) for texto, _ in links]},
-                             {"pagina": "Grade horária", "tabelas": descrever_estrutura(grade)}]
-                estrutura += [{"pagina": mascarar(textos[url]),
-                               # O endereço pode ter o número USP, então só vai o caminho
-                               "caminho": re.sub(r"\d", "9", urlparse(url).path),
-                               "tabelas": descrever_estrutura(tabelas)}
-                              for url, tabelas in paginas.items()]
-            nomes = _ler_nomes(pagina, siglas_sem_nome(grade))
-            return {"grade": grade, "notas": notas, "nomes": nomes, "estrutura": estrutura}
-        except Error as e:
-            print(f"[Júpiter] {str(e).splitlines()[0]}")
-            raise ErroJupiter("Não consegui ler o Júpiter. O site pode estar fora do ar, "
-                              "ou a janela foi fechada antes da hora.")
-        finally:
+            entrou = True
+            _ler_telas(contexto, pagina, siglas_sem_nome, diagnostico, lido)
             navegador.close()
+    except Error as e:
+        print(f"[Júpiter] {_resumir(e)}", flush=True)
+        if not entrou:
+            raise ErroJupiter("Não consegui abrir o Júpiter. O site pode estar fora do ar, "
+                              "ou a janela foi fechada antes da hora.")
+        # Depois do login, vale o que já foi lido
+    return lido
