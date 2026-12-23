@@ -90,7 +90,7 @@ Windows, the microphone and every online service are simulated, so the tests run
 - WhatsApp messages and Obsidian notes are not sent to Gemini unless `ENVIAR_DADOS_PESSOAIS` is turned on in `config.py`.
 - For JúpiterWeb, you type the password on the university's own page. Jarvis never reads or stores it, and grades stay on the computer. Setup is in [docs/JUPITER.md](docs/JUPITER.md) (in Portuguese).
 - Weather requests send only the city to Open-Meteo.
-- Web lookups send only the search text, written by Gemini, to Tavily, or to Wikipedia if Tavily is unavailable. Exchange rates come from the Central Bank of Brazil, which receives only the currency code. No account is needed; an optional free `TAVILY_API_KEY` raises the limit.
+- Web lookups send only the search text, written by Gemini, to Tavily, or to Firecrawl if Tavily refuses. Wikipedia is a last resort, never used for current topics. Exchange rates come from the Central Bank of Brazil, which receives only the currency code. No account is needed; an optional free Tavily key, saved locally by `conectar_tavily.py`, raises the limit.
 
 ## Built with
 

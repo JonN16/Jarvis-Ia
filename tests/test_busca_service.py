@@ -23,6 +23,7 @@ WIKIPEDIA = {"query": {"pages": [
 
 @pytest.fixture
 def busca(monkeypatch):
+    monkeypatch.setattr("dotenv.load_dotenv", MagicMock())  # Ignora a chave real de quem roda os testes
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
     sys.modules.pop("services.busca_service", None)
     modulo = importlib.import_module("services.busca_service")
@@ -53,7 +54,36 @@ def test_usa_a_chave_se_houver(busca, monkeypatch):
     assert busca.post.call_args.kwargs["headers"] == {"Authorization": "Bearer abc"}
 
 
-def test_wikipedia_quando_o_tavily_falha(busca):
+def _so_firecrawl(busca, resposta):
+    """O Tavily recusa e o Firecrawl responde"""
+    tavily, firecrawl = MagicMock(), MagicMock()
+    tavily.raise_for_status.side_effect = requests.HTTPError("429")
+    firecrawl.json.return_value = resposta
+    busca.post.side_effect = lambda url, **_: tavily if "tavily" in url else firecrawl
+
+
+def test_firecrawl_quando_o_tavily_recusa(busca):
+    _so_firecrawl(busca, {"data": {"news": [
+        {"title": "Timão vence", "url": "https://x.br", "date": "3 weeks ago",
+         "snippet": "Fez ![](data:image/png;base64,abc) 2 a 0"}]}})
+    texto = busca.pesquisar("último jogo do Corinthians", recente=True)
+    assert texto == "- Timão vence (https://x.br, 3 weeks ago): Fez 2 a 0"
+    pedido = busca.post.call_args.kwargs
+    assert pedido["json"]["tbs"] == "qdr:m" and pedido["json"]["sources"] == ["news"]
+    assert "headers" not in pedido
+
+    _so_firecrawl(busca, {"data": {"web": [{"title": "Bolo", "url": "https://y.br", "description": "Ovos"}]}})
+    assert busca.pesquisar("receita de bolo") == "- Bolo (https://y.br, sem data): Ovos"
+    assert "tbs" not in busca.post.call_args.kwargs["json"]
+
+
+def test_assunto_atual_nunca_usa_a_wikipedia(busca):
+    busca.post.return_value.raise_for_status.side_effect = requests.HTTPError("429")
+    assert busca.pesquisar("resultado do jogo do Corinthians", recente=True) is None
+    busca.get.assert_not_called()
+
+
+def test_wikipedia_quando_os_buscadores_falham(busca):
     busca.post.return_value.raise_for_status.side_effect = requests.HTTPError("429")
     texto = busca.pesquisar("moedas")
     # Na ordem de relevância, e sem artigos vazios
@@ -62,7 +92,7 @@ def test_wikipedia_quando_o_tavily_falha(busca):
 
 
 def test_nada_achado_e_diferente_de_falha(busca):
-    busca.post.return_value.json.return_value = {"results": []}
+    busca.post.return_value.json.return_value = {"results": [], "data": {}}
     busca.wikipedia.json.return_value = {}
     assert busca.pesquisar("xyz") == ""
     busca.post.side_effect = busca.get.side_effect = requests.ConnectionError("sem rede")
@@ -105,7 +135,7 @@ def test_recente_filtra_a_ultima_semana(busca):
     assert "time_range" not in busca.post.call_args.kwargs["json"]
 
 
-def test_sem_nada_na_semana_pesquisa_sem_filtro(busca):
-    busca.post.return_value.json.side_effect = [{"results": []}, TAVILY, TAVILY]
+def test_sem_nada_na_semana_procura_no_mes(busca):
+    busca.post.return_value.json.side_effect = [{"results": []}, TAVILY]
     assert "Câmbio" in busca.pesquisar("assunto parado", recente=True)
-    assert "time_range" not in busca.post.call_args.kwargs["json"]
+    assert busca.post.call_args.kwargs["json"]["time_range"] == "month"

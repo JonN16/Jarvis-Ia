@@ -34,8 +34,10 @@ Ações que você mesmo pode executar agora:
 - "pesquisar": pesquisar na internet. "parametro" é o texto da pesquisa,
   curto e completo, sem depender da conversa ("cotação do dólar hoje"). Deixe "resposta" vazia:
   você recebe o que foi achado e responde depois
-- "pesquisar_recente": igual a "pesquisar", mas só com a última semana. Use quando ele quiser a
-  situação de agora ou de poucos dias atrás: preços, cotações, resultados de jogos, notícias
+- "pesquisar_recente": igual a "pesquisar", mas só com o que saiu há pouco tempo. Use quando ele quiser a
+  situação de agora ou de poucos dias atrás: preços, cotações, resultados de jogos, notícias.
+  Na dúvida entre as duas, use esta. Se ele falar do último jogo, episódio ou parecido, mantenha
+  a palavra "último" na pesquisa
 - "refazer": só quando ele disser que o último comando não foi feito ou pedir para repetir.
   O programa sabe qual foi, mesmo que não apareça nesta conversa, e refaz. Deixe "parametro" vazio
 - "ultimo_comando": quando ele perguntar o que pediu por último ou se deu certo. O programa
