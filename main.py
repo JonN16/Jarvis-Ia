@@ -9,7 +9,8 @@ from core.brain import processar_comando
 from core.rapidos.agenda import tratar_lembrete
 from core.rapidos.memoria import obter_contexto_obsidian
 from core.rapidos.whatsapp import (
-    enviar_whatsapp, extrair_contato_e_mensagem, remover_texto_mensagem, responder_contato_whatsapp
+    confirmar_conversa_whatsapp, enviar_whatsapp, extrair_contato_e_mensagem, remover_texto_mensagem,
+    responder_contato_whatsapp
 )
 from core.informacoes import interpretar_tempo, limpar_cidade
 from core.lembretes import completar_hora
@@ -57,6 +58,12 @@ _RE_CANCELAMENTO = re.compile(
     r")"
     r"(?: (?:jarvis|por favor|aí|ai))*"
 )
+
+
+# "É ela mesmo", "sim, é essa": respostas à pergunta sobre a conversa achada
+_RE_E_ESSA = re.compile(
+    r"(?:sim,? )?(?:é|isso|essa|esse|ela|ele)"
+    r"(?: (?:é|sim|isso|essa|esse|ela|ele|mesmo|mesma|aí|a|pessoa|certa|pode|enviar|mandar))*")
 
 
 def _eh_cancelamento(fala: str) -> bool:
@@ -135,10 +142,10 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
 
     # ── WhatsApp: a conversa achada é a certa? ────────────────────
     if tipo == "whatsapp_confirmar":
-        contato, mensagem = _estado_pendente["contato"], _estado_pendente["mensagem"]
+        estado = _estado_pendente
         _limpar_estado()
-        if eh_sim(comando):
-            return enviar_whatsapp(contato, mensagem)
+        if eh_sim(comando) or _RE_E_ESSA.fullmatch(comando.lower().strip(" .,!")):
+            return confirmar_conversa_whatsapp(estado["contato"], estado["conversa"], estado["mensagem"])
         if _eh_cancelamento(comando):
             return {"acao": "falar", "parametro": "", "resposta": "Ok, não enviei a mensagem."}
         return None  # é outro pedido
@@ -205,6 +212,7 @@ def _aguardar_proxima_fala(comando, resultado):
         "tipo":     resultado.get("tipo"),
         "contato":  resultado.get("contato", ""),
         "mensagem": resultado.get("mensagem"),
+        "conversa": resultado.get("conversa"),
     }
     _registrar(resultado)
     _lembrar_comando(comando, resultado)
