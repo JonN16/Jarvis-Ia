@@ -9,6 +9,7 @@ import spotipy
 from spotipy.oauth2 import SpotifyOAuth
 from dotenv import load_dotenv
 from services.app_finder import abrir_app
+from services.spotify_local import controlar_local
 
 # Carrega variáveis de ambiente
 load_dotenv()
@@ -46,10 +47,10 @@ class SpotifyService:
         try:
             client_id = os.getenv("SPOTIFY_CLIENT_ID")
             client_secret = os.getenv("SPOTIFY_CLIENT_SECRET")
-            redirect_uri = os.getenv("SPOTIFY_REDIRECT_URI", "http://localhost:8888/callback")
+            redirect_uri = os.getenv("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8888/callback")
 
             if not client_id or client_id == "seu_client_id_aqui":
-                print("[Spotify] ⚠️  Credenciais não configuradas. Execute o setup primeiro.")
+                print("[Spotify] Sem credenciais: vou controlar o aplicativo do Spotify direto.")
                 return False
 
             self.sp = spotipy.Spotify(
@@ -429,8 +430,10 @@ def controlar_spotify(acao, parametro=None):
     """
     service = get_spotify_service()
 
+    # A API exige conta Premium e credenciais; sem elas, controla o aplicativo
     if not service.sp:
-        return {"sucesso": False, "mensagem": "Spotify não conectado. Configure as credenciais no .env"}
+        sucesso, mensagem = controlar_local(acao, parametro)
+        return {"sucesso": sucesso, "mensagem": mensagem}
 
     acoes = {
         "play":        lambda: service.play_music(parametro) if parametro else service.resume(),

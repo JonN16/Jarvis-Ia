@@ -1,19 +1,22 @@
 # 🎵 Configuração do Spotify - Integração Profissional
 
-## Visão Geral
+## Você não precisa configurar nada
 
-O Jarvis agora possui integração profissional com o Spotify usando a API oficial via biblioteca **Spotipy**. Isso permite controle total:
-- ✅ Tocar músicas específicas
-- ✅ Pausar/retomar reprodução
-- ✅ Pular músicas
-- ✅ Controlar volume
-- ✅ Adicionar à fila
-- ✅ Ver música atual
+O Jarvis controla o aplicativo do Spotify instalado no Windows, sem credenciais e sem custo. Basta estar com o login feito no aplicativo.
 
-## 📋 Pré-requisitos
+| Você diz | O que acontece |
+|----------|----------------|
+| "colocar música no Spotify" | Continua a última música |
+| "tocar metallica no Spotify" | Procura no aplicativo e toca o primeiro resultado |
+| "pausar o Spotify", "próxima música no Spotify" | Pausa ou troca de música |
+| "o que está tocando no Spotify" | Diz o nome da música |
+| "tocar minhas curtidas no Spotify", "tocar playlist treino no Spotify" | Abre a página; o play é com você |
 
-1. **Conta Spotify** (gratuita ou premium)
-2. **Criar um App no Spotify Developer Dashboard**
+Para tocar uma música pelo nome, o Jarvis traz o Spotify para a frente e digita na busca dele. Espere terminar antes de usar o teclado.
+
+## Conexão pela API (opcional, exige Premium)
+
+Com a API do Spotify, o Jarvis também controla a fila e o volume do Spotify e toca playlists direto. Desde março de 2026, [o Spotify só libera a API para quem tem conta Premium](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security). O resto deste guia é só para esse caso.
 
 ## 🚀 Passo a Passo
 
@@ -26,7 +29,7 @@ O Jarvis agora possui integração profissional com o Spotify usando a API ofici
    - **App name**: `Jarvis AI Assistant`
    - **App description**: `Assistente de voz com controle do Spotify`
    - **What are you building?**: Selecione qualquer opção
-   - **Redirect URI**: `http://localhost:8888/callback`
+   - **Redirect URI**: `http://127.0.0.1:8888/callback`
    - **Website**: (deixe em branco)
 5. Marque a caixa de termos e clique em **"Save"**
 
@@ -75,7 +78,7 @@ python -c "from services.spotify_service import get_spotify_service; get_spotify
 2. Copie e cole no navegador
 3. Faça login no Spotify (se necessário)
 4. Autorize o aplicativo
-5. Você será redirecionado para `http://localhost:8888/callback?code=...`
+5. Você será redirecionado para `http://127.0.0.1:8888/callback?code=...`
 6. Copie toda a URL e cole no terminal
 7. Pressione Enter
 
@@ -118,10 +121,6 @@ python -c "from services.spotify_service import get_spotify_service; get_spotify
 
 ## 🔧 Solução de Problemas
 
-### Erro: "Spotify não conectado"
-- Verifique se as credenciais no `.env` estão corretas
-- Execute a autenticação inicial novamente
-
 ### Erro: "Nenhuma música encontrada"
 - Tente usar nomes mais específicos
 - Use nome do artista + música (ex: "matuê máquina do tempo")
@@ -130,18 +129,8 @@ python -c "from services.spotify_service import get_spotify_service; get_spotify
 - Abra o aplicativo do Spotify no computador
 - Comece a reproduzir algo manualmente primeiro
 
-### Erro: "403 - Restriction violated" ou "Conta gratuita"
-⚠️ **Limitação do Spotify Gratuito**: A API do Spotify tem restrições para contas gratuitas.
-- **O que funciona**: Buscar músicas, tocar músicas específicas, ver música atual
-- **O que NÃO funciona**: Pausar, pular, voltar, controlar volume via API
-
-**Solução para contas gratuitas**: Use os comandos de mídia gerais (sem "spotify"):
-```
-"pausar música"      # Pausa qualquer player
-"próxima música"     # Pula para próxima
-"música anterior"    # Volta para anterior
-"dar play"           # Retoma reprodução
-```
+### Erro: "403" ou "Permissão negada"
+A API só funciona com conta Premium. Apague as linhas `SPOTIFY_` do `.env` para o Jarvis voltar a controlar o aplicativo direto.
 
 ### Token expirado
 - O token é renovado automaticamente

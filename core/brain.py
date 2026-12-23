@@ -114,29 +114,35 @@ def extrair_informacao_aprendizado(comando: str):
 # Extratores auxiliares
 # ------------------------------------------------------------------
 
+_VERBOS_TOCAR = ("tocar|toca|toque|colocar|coloca|coloque|botar|bota|bote|pôr|põe|ponha"
+                 "|ouvir|escutar|play")
+_RE_PEDIDO_MUSICA = re.compile(rf"\b(?:{_VERBOS_TOCAR}|músicas?|musicas?)\b")
+# Palavras que podem vir antes do nome da música sem fazer parte dele
+_RE_ANTES_DO_NOME = re.compile(
+    rf"(?:(?:{_VERBOS_TOCAR}|abrir|músicas?|musicas?|(?:qualquer|alguma) coisa|qualquer|alguma?|algo"
+    r"|e|ou|a|o|as|os|de|da|do|das|dos|uma?|na|no|em|para|pra|por|aí|agora|mim|favor)\b[\s,.!?]*)+"
+)
+_RE_DEPOIS_DO_NOME = re.compile(r"(?:[\s,]+(?:por favor|pra mim|para mim|aí|agora))+[\s.!?]*$")
+
+
 def extrair_musica(comando):
-    triggers = ["música", "musica", "tocar", "play", "colocar", "botar", "abrir"]
-    comando_lower = comando.lower()
-    for trigger in triggers:
-        if trigger in comando_lower:
-            pos = comando_lower.find(trigger)
-            depois = comando_lower[pos + len(trigger):].strip()
-            depois = depois.replace("spotify", "").replace("jarvis", "").replace("no ", "").strip()
-            palavras_remover = [
-                "e ", "ou ", "a ", "o ", "de ", "da ", "do ", "das ", "dos ",
-                "uma ", "um ", "na ", "no ", "em ", "para ", "por "
-            ]
-            mudou = True
-            while mudou:
-                mudou = False
-                for palavra in palavras_remover:
-                    if depois.startswith(palavra):
-                        depois = depois[len(palavra):].strip()
-                        mudou = True
-                        break
-            if depois and len(depois) > 2:
-                return depois
-    return None
+    """Nome da música pedida, ou None se o pedido não diz qual ("colocar música no Spotify")"""
+    texto = re.sub(r"\b(?:(?:no|do|pelo|na) )?spotify\b|\bjarvis\b", " ", comando.lower())
+    texto = " ".join(texto.split())
+    pedido = _RE_PEDIDO_MUSICA.search(texto)
+    if not pedido:
+        return None
+    nome = _RE_DEPOIS_DO_NOME.sub("", " " + texto[pedido.start():]).strip()
+    antes = _RE_ANTES_DO_NOME.match(nome)
+    if antes:
+        nome = nome[antes.end():]
+    return nome.strip(" ,.!?") or None
+
+
+def extrair_nome_playlist(comando):
+    """O que vem depois de "playlist" no pedido, ou None"""
+    partes = re.split(r"\b(?:playlist|lista de reprodução|lista de m[uú]sicas)\b", comando.lower(), maxsplit=1)
+    return extrair_musica("tocar " + partes[1]) if len(partes) > 1 else None
 
 
 def extrair_acao_spotify(comando):
@@ -154,7 +160,7 @@ def extrair_acao_spotify(comando):
         return "volume", numeros[0] if numeros else None
     if any(w in comando_lower for w in ["fila", "queue", "adicionar"]):
         return "queue", extrair_musica(comando)
-    if any(w in comando_lower for w in ["tocando", "atual", "agora", "música atual"]):
+    if any(w in comando_lower for w in ["tocando", "atual"]):
         return "current", None
     return None, None
 
@@ -684,28 +690,18 @@ def processar_comando(comando):
             return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
 
         # Playlist específica
-        if any(w in comando_lower for w in ["playlist", "lista de reprodução", "lista de musicas"]):
-            # Extrai nome da playlist
-            nome_playlist = None
-            for trigger in ["playlist", "lista de reprodução", "lista de musicas"]:
-                if trigger in comando_lower:
-                    pos = comando_lower.find(trigger)
-                    depois = comando_lower[pos + len(trigger):].strip()
-                    for rem in ["no spotify", "do spotify", "spotify", "a ", "o ", "de ", "da ", "do "]:
-                        depois = depois.replace(rem, "").strip()
-                    if depois and len(depois) > 1:
-                        nome_playlist = depois
-                    break
+        if any(w in comando_lower for w in ["playlist", "lista de reprodução", "lista de musicas", "lista de músicas"]):
+            nome_playlist = extrair_nome_playlist(comando)
             if nome_playlist:
                 resultado = controlar_spotify("playlist", nome_playlist)
             else:
                 resultado = controlar_spotify("liked")  # sem nome = curtidas
             return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
-        if any(w in comando_lower for w in ["música", "musica", "tocar", "play", "colocar", "botar"]):
+        if _RE_PEDIDO_MUSICA.search(comando_lower):
             musica = extrair_musica(comando)
-            if musica:
-                resultado = buscar_musica(musica)
-                return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
+            # Sem dizer qual música, continua a última que estava no Spotify
+            resultado = buscar_musica(musica) if musica else controlar_spotify("play")
+            return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
         abrir_app("spotify")
         return {"acao": "falar", "parametro": "", "resposta": "Abrindo Spotify"}
 
