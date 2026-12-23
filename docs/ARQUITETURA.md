@@ -18,6 +18,8 @@ Os comandos rápidos vêm antes da IA porque respondem na hora, são previsívei
 
 A janela roda na thread principal, como o Tkinter exige. A espera pelos comandos, a fala e os lembretes rodam em outras.
 
+O `Jarvis.pyw` abre o `main.py` com um terminal invisível e guarda a saída em `logs/jarvis.log`. Fechar a janela só a esconde; quem encerra é o `_encerrar`, do `main.py`, acionado pelo ícone ou por voz.
+
 ## Pastas
 
 | Pasta | O que tem |
@@ -25,13 +27,15 @@ A janela roda na thread principal, como o Tkinter exige. A espera pelos comandos
 | `core/` | Ouvir, entender e falar |
 | `core/rapidos/` | Comandos rápidos, um módulo por assunto |
 | `services/` | Conversa com o Windows, os programas e a internet |
-| `ui/` | A janela |
+| `ui/` | A janela e o ícone perto do relógio |
 | `tests/` | Testes, com o Windows e os serviços simulados |
 
 ## core/
 
-- `ativacao.py`: decide quando ouvir. Roda um comando por vez, e o F9 continua valendo se o microfone falhar.
+- `ativacao.py`: decide quando ouvir. Roda um comando por vez, e o F9 continua valendo se o microfone falhar. A cada 30 segundos, tenta de novo.
+- `instancia.py`: impede dois Jarvis abertos. O segundo só mostra a janela do primeiro.
 - `wake_word.py`: detecta "hey jarvis" no próprio computador.
+- `continuacao.py`: depois de uma resposta, separa a fala do silêncio e decide se ela era para o Jarvis. Na dúvida, o Gemini decide.
 - `listener.py`: grava a fala e a transcreve com o serviço do Google.
 - `brain.py`: guarda a lista `_ETAPAS`, com a ordem em que os comandos são tentados. A primeira etapa que reconhece a frase a atende.
 - `comandos.py`: a lista do que o Jarvis faz, que o Gemini recebe para explicar sem inventar.
@@ -49,9 +53,11 @@ A janela roda na thread principal, como o Tkinter exige. A espera pelos comandos
 - `whatsapp_service.py` e `whatsapp_janela.py`: envio pelo WhatsApp Desktop, com conferência da conversa.
 - `jupiter_service.py`, `jupiter_site.py` e `jupiter_leitura.py`: aulas e notas do JúpiterWeb.
 - `lembretes_service.py`: guarda os lembretes e avisa na hora, depois que o comando em andamento termina.
+- `modos_service.py`: lê os modos de `modos.ini`, que a pessoa edita.
 - `tempo_service.py` e `noticias_service.py`: previsão do Open-Meteo e manchetes do G1.
 - `obsidian_service.py`: notas e o que o Jarvis aprende sobre a pessoa.
 - `app_scanner.py` e `app_finder.py`: acham e abrem programas.
+- `atalhos.py`: menu Iniciar e abrir junto com o Windows.
 - `system_service.py` e `windows_service.py`: volume, brilho, energia, print e janelas.
 
 ## Criar um comando rápido
@@ -70,4 +76,4 @@ A janela roda na thread principal, como o Tkinter exige. A espera pelos comandos
 
 ## Arquivos que o Jarvis cria
 
-Ficam fora do GitHub. Na pasta do projeto: `memory.json`, `apps_cache.json`, `lembretes.json`, `conversas_whatsapp.json`, `.spotify_cache`, `.env` e `vozes/`. Os dados do JúpiterWeb ficam em `%LOCALAPPDATA%\Jarvis`, e os prints, em `Imagens\Jarvis Screenshots`.
+Ficam fora do GitHub. Na pasta do projeto: `memory.json`, `apps_cache.json`, `lembretes.json`, `modos.ini`, `conversas_whatsapp.json`, `.spotify_cache`, `.env`, `vozes/` e `logs/`. Os dados do JúpiterWeb ficam em `%LOCALAPPDATA%\Jarvis`, e os prints, em `Imagens\Jarvis Screenshots`.

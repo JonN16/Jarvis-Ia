@@ -46,7 +46,7 @@ def _salvar(itens: list[dict]):
 def _descrever(item: dict, agora: datetime) -> str:
     if item["tipo"] == "timer":
         falta = max(item["quando"] - agora, timedelta(seconds=1))
-        return f"timer, faltam {dizer_duracao(falta)}"
+        return " ".join(f"timer {item['texto']}".split()) + f", faltam {dizer_duracao(falta)}"
     nome = item["texto"] or item["tipo"]
     return f"{nome}, {dizer_quando(item['quando'], agora, item['repetir'])}"
 
@@ -55,7 +55,8 @@ def criar(pedido: Pedido) -> str:
     agora = datetime.now()
     with _trava:
         _salvar(_carregar() + [{"tipo": pedido.tipo, "texto": pedido.texto,
-                                "quando": pedido.quando, "repetir": pedido.repetir}])
+                                "quando": pedido.quando, "repetir": pedido.repetir,
+                                "do_modo": pedido.do_modo}])
     if pedido.tipo == "timer":
         return f"Timer de {dizer_duracao(pedido.duracao)} contando."
     quando = dizer_quando(pedido.quando, agora, pedido.repetir)
@@ -100,6 +101,18 @@ def cancelar(tipo: str, alvo: str = "") -> str:
     if len(achados) > 1:
         return f"Cancelei {len(achados)} {tipo}s."
     return f"Cancelei: {_descrever(achados[0], agora)}."
+
+
+def cancelar_do_modo() -> bool:
+    """Cancela o timer que um modo ligou. False se não havia"""
+    with _trava:
+        itens = _carregar()
+        # Lembretes salvos por versões antigas não têm "do_modo"
+        restantes = [i for i in itens if not i.get("do_modo")]
+        if len(restantes) == len(itens):
+            return False
+        _salvar(restantes)
+    return True
 
 
 def _retirar_vencidos(agora: datetime) -> list[dict]:

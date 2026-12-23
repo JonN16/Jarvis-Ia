@@ -99,6 +99,20 @@ def extrair_informacao_aprendizado(comando: str):
     return categoria, conteudo
 
 
+# "Meu cachorro é o Rex" é um fato. Reclamações, correções e recados para o Jarvis
+# também têm "é", mas citam o próprio Jarvis, o que ele fez ou são longos
+_MAXIMO_PALAVRAS_FATO = 15
+_RE_NAO_E_FATO = re.compile(
+    r"^(?:(?:ah|mas|então|na verdade|poxa|cara|olha|ei|ó) )*(?:não|nao|isso|isto|aquilo|ess[ea]|est[ea]|é|sim|assim)\b"
+    r"|\b(?:você|vc|quero|queria|quis|pedi|falei|mandei|avisar|errad[oa]|em vez|melhor)\b"
+)
+
+
+def _parece_fato(texto):
+    limpo = " ".join(re.sub(r"[^\w\s]", " ", texto.lower().replace("jarvis", "")).split())
+    return len(limpo.split()) <= _MAXIMO_PALAVRAS_FATO and not _RE_NAO_E_FATO.search(limpo)
+
+
 def extrair_informacao_padrao(comando):
     """Detecta padrões como 'X chama Y' ou 'X é Y'"""
     cmd = comando.lower().replace("jarvis", "").strip()
@@ -115,7 +129,7 @@ def extrair_informacao_padrao(comando):
         if not any(cmd.startswith(p) for p in perguntas):
             partes = cmd.split(" é ", 1)
             if len(partes) == 2 and len(partes[1].strip()) > 1:
-                sujeito = partes[0].strip().lstrip("o ").lstrip("a ").lstrip("um ").lstrip("uma ")
+                sujeito = re.sub(r"^(?:o|a|um|uma) ", "", partes[0].strip())
                 predicado = partes[1].strip()
                 if sujeito and predicado:
                     return f"{sujeito} é {predicado}"
@@ -240,7 +254,7 @@ def guardar_informacao(comando, texto):
     _eh_nome = "meu nome é" in texto
     if not _tem_acao and not _eh_pergunta and not _eh_nome and any(w in texto for w in ["chama", " é ", "se chama"]):
         info = extrair_informacao_padrao(comando)
-        if info:
+        if info and _parece_fato(texto):
             aprender_informacao("fatos", info)
             print(f"[Obsidian] ✅ Fato salvo: {info}")
             return dizer(f"Aprendi que {info}")

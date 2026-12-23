@@ -6,8 +6,21 @@ from core.rapidos.respostas import dizer
 from services.whatsapp_service import controlar_whatsapp
 
 
+# O Muse, agente da Meta, recebe os pedidos numa conversa do WhatsApp
+MUSE = "Muse"
+# Como o reconhecimento de voz pode escrever "Muse". "Musa" e "news" só valem depois
+# de "pro" ou "ao": "fala pra musa" pode ser para uma pessoa
+_NOME_MUSE = (r"(?:(?:pro|ao|para o|pra o|com o|o)\s+(?:meu\s+)?(?:meta\s+)?(?:muse|musi|mius[ei]?|miuz[ei]?|mews|musa|news)"
+              r"|(?:pra|para|à|a|com)\s+(?:a\s+)?(?:meta\s+)?(?:muse|musi|mius[ei]?|miuz[ei]?|mews))\b")
+
 _RE_ENVIO = re.compile(
     r"\b(?:"
+    # "pede pro Muse me lembrar da prova", "pergunta ao Muse se vai chover"
+    r"(?P<muse>(?:(?P<pergunta>pergunta|pergunte|(?P<inf3>perguntar))"
+    r"|pede|peça|avisa|avise|conta|conte|fala|fale|diz|diga|(?P<inf4>pedir|avisar|contar|falar|dizer|mandar|enviar)"
+    r"|(?:(?:manda|mande|mandar|envia|envie|enviar)(?:\s+(?:(?:um|uma|a)\s+)?(?:mensagem|whatsapp|zap|pedido))?|mensagem)"
+    r"(?:\s+(?:no|pelo)\s+(?:whatsapp|zap))?)"
+    rf"\s+{_NOME_MUSE})|"
     # "manda (uma) mensagem pro João", "envia um zap para a Ana", "mensagem pra mãe"
     r"(?P<explicito>"
     r"(?:(?:manda|mande|mandar|envia|envie|enviar)\s+(?:(?:um|uma|a)\s+)?(?:mensagem|whatsapp|zap)|mensagem)"
@@ -45,6 +58,14 @@ _RE_SEPARADOR_MENSAGEM = re.compile(
 )
 
 
+# O que liga "pede pro Muse" ao pedido e não faz parte dele
+_RE_ANTES_DO_PEDIDO = re.compile(
+    r"(?:(?:no|pelo) (?:whatsapp|zap)\b|por favor\b|[\s,.:])*")
+_RE_LIGACAO_DO_PEDIDO = re.compile(
+    r"(?:(?:para|pra) mim|para|pra|perguntando|(?:(?:dizendo|falando|pedindo|avisando) )?(?:que|para|pra)"
+    r"|dizendo|falando|pedindo|avisando|com (?:a )?mensagem)\b[\s:,]*")
+
+
 def _localizar_envio(comando: str):
     """
     Encontra o pedido de envio de mensagem no comando.
@@ -54,9 +75,9 @@ def _localizar_envio(comando: str):
     cmd = comando.lower()
     for m in _RE_ENVIO.finditer(cmd):
         no_inicio = _RE_INICIO_ENVIO.fullmatch(cmd[:m.start()]) is not None
-        if (m["inf1"] or m["inf2"]) and not no_inicio:
+        if any(m[inf] for inf in ("inf1", "inf2", "inf3", "inf4")) and not no_inicio:
             continue  # "como é difícil falar para..." não é um pedido
-        if not m["explicito"] and not m["sem_contato"]:
+        if not m["muse"] and not m["explicito"] and not m["sem_contato"]:
             destino = [p for p in re.findall(r"\w+", cmd[m.end():]) if p not in ("o", "a")][:1]
             if not destino or destino[0].isdigit() or destino[0] in _DESTINOS_QUE_NAO_SAO_CONTATO:
                 continue
@@ -89,16 +110,28 @@ def _separar_contato_e_mensagem(texto: str):
     return contato.title(), mensagem
 
 
+def _pedido_ao_muse(texto: str, pergunta: bool) -> str | None:
+    """Separa "para me lembrar da prova" em "me lembrar da prova\""""
+    texto = texto[_RE_ANTES_DO_PEDIDO.match(texto).end():]
+    if not pergunta:  # em "pergunta pro Muse que horas são", o "que" faz parte
+        ligacao = _RE_LIGACAO_DO_PEDIDO.match(texto)
+        texto = texto[ligacao.end():] if ligacao else texto
+    return texto.strip() or None
+
+
 def extrair_contato_e_mensagem(comando: str):
     """
     Extrai contato e mensagem de comandos como:
     "manda mensagem pro João dizendo que chego em 10 minutos"
     "mande uma mensagem para minha mãe dizendo oi"
     "fala pra Pedro que vou chegar tarde"
+    "pede pro Muse me lembrar da prova dia 15"
     """
     envio = _localizar_envio(comando)
     if not envio:
         return None, None
+    if envio[0]["muse"]:
+        return MUSE, _pedido_ao_muse(comando.lower()[envio[0].end():], bool(envio[0]["pergunta"]))
     contato, mensagem = _separar_contato_e_mensagem(comando.lower()[envio[0].end():])
     return (None if envio[0]["sem_contato"] else contato), mensagem
 
@@ -133,8 +166,12 @@ def enviar_whatsapp(contato: str, mensagem: str) -> dict:
             "mensagem": mensagem,
             "resposta": r["mensagem"],
         }
+    resposta = r["mensagem"]
+    if contato == MUSE and r.get("sucesso"):
+        # O Jarvis não lê a resposta; sem isto, a pessoa esperaria ouvi-la
+        resposta += ". A resposta dele chega no WhatsApp."
     # "envio" permite refazer um pedido que foi montado em mais de uma fala
-    return {"acao": "falar", "parametro": "", "resposta": r["mensagem"], "envio": (contato, mensagem)}
+    return {"acao": "falar", "parametro": "", "resposta": resposta, "envio": (contato, mensagem)}
 
 
 def confirmar_conversa_whatsapp(contato: str, conversa: str, mensagem: str) -> dict:
@@ -153,7 +190,8 @@ def _enviar_ou_perguntar(contato: str | None, mensagem: str | None) -> dict:
             "acao": "aguardar",
             "tipo": "whatsapp_mensagem",
             "contato": contato,
-            "resposta": f"Qual mensagem você quer enviar para {contato}?",
+            "resposta": ("O que você quer pedir ao Muse?" if contato == MUSE
+                         else f"Qual mensagem você quer enviar para {contato}?"),
         }
     return {
         "acao": "aguardar",

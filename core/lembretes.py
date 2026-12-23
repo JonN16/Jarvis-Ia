@@ -20,6 +20,8 @@ class Pedido:
     duracao: timedelta | None = None
     # Disse "amanhã" de madrugada, e foi marcado para depois de a pessoa dormir, no mesmo dia
     era_amanha: bool = False
+    # Timer ligado por um modo ("modo estudo"), que acaba junto com ele
+    do_modo: bool = False
 
 
 _INICIO = (r"(?:(?:jarvis|por favor|ei|oi|olá|então) )*"

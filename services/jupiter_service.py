@@ -120,7 +120,7 @@ def atualizar(avisar) -> str:
             fala = str(e)
         except Exception as e:
             print(f"[Júpiter] Erro inesperado: {type(e).__name__}: {e}")
-            fala = "Não consegui ler o Júpiter. Veja o detalhe no terminal."
+            fala = "Não consegui ler o Júpiter. Veja o detalhe no log."
         finally:
             _lendo.release()
         avisar(fala)

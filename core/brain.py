@@ -7,7 +7,9 @@ eles são tentados, que importa: a primeira etapa que reconhece a frase a atende
 
 import re
 
-from core.rapidos import agenda, aplicativos, janelas, jupiter, memoria, notas, sistema, spotify, web, whatsapp
+from core.rapidos import (
+    agenda, aplicativos, janelas, jupiter, memoria, modos, notas, sistema, spotify, web, whatsapp
+)
 from core.ultimo_comando import interpretar
 
 _COMANDO_ENCERRAR = re.compile(
@@ -49,6 +51,8 @@ _ETAPAS = [
     _pedidos_anteriores,
     # Antes da memória ("me lembra que...") e do que poderia agir pelo texto do lembrete
     agenda.lembrar,
+    # Antes de fechar_app e do que abre aplicativos ("sair do modo jogo")
+    modos.usar_modo,
     agenda.informar,
     memoria.guardar_informacao,
     jupiter.consultar_jupiter,

@@ -53,4 +53,5 @@ vozes/
 apps_cache.json
 lembretes*.json
 lembretes.tmp
+modos.ini
 conversas_whatsapp.json
