@@ -1,0 +1,138 @@
+"""
+Testes do encerramento do Jarvis com serviços simulados.
+
+Rodam em qualquer sistema, sem microfone, voz, teclado ou Ollama:
+    python -m unittest discover tests
+"""
+
+import importlib
+import sys
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# Tudo que depende de Windows, hardware ou rede
+_SIMULADOS = [
+    "psutil", "keyboard", "pyautogui", "pyttsx3", "speech_recognition",
+    "config", "services.app_finder", "services.spotify_service",
+    "services.obsidian_service", "services.system_service",
+    "services.windows_service", "services.whatsapp_service",
+    "services.ollama_service",
+]
+_REAIS = ["main", "core.actions", "core.brain", "core.listener", "core.voice", "core.memory"]
+
+
+class TesteEncerrar(unittest.TestCase):
+    def setUp(self):
+        self.mocks = {nome: MagicMock() for nome in _SIMULADOS}
+        p = patch.dict(sys.modules, self.mocks)
+        p.start()
+        self.addCleanup(p.stop)
+        for nome in _REAIS:
+            sys.modules.pop(nome, None)
+
+        self.main = importlib.import_module("main")
+        self.brain = sys.modules["core.brain"]
+        self.voice = sys.modules["core.voice"]
+
+        # Motor de voz lento: registra a fala só quando ela termina
+        self.falas = []
+        motor = self.mocks["pyttsx3"].init.return_value
+        motor.say.side_effect = lambda t: setattr(motor, "texto", t)
+
+        def run_and_wait():
+            time.sleep(0.05)
+            self.falas.append(motor.texto)
+        motor.runAndWait.side_effect = run_and_wait
+
+        self.teclas = {}
+        self.mocks["keyboard"].add_hotkey.side_effect = self.teclas.__setitem__
+
+        for alvo in ("salvar_historico_disco", "verificar_ollama"):
+            p = patch.object(self.main, alvo, return_value=True)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _iniciar(self):
+        t = threading.Thread(target=self.main.main, daemon=True)
+        t.start()
+        limite = time.time() + 5
+        while "esc" not in self.teclas and time.time() < limite:
+            time.sleep(0.01)
+        self.assertIn("esc", self.teclas)
+        return t
+
+    def _dizer(self, frase):
+        with patch.object(self.main, "ouvir", return_value=frase):
+            self.teclas["f9"]()
+
+    def _confirmar_encerrado(self, app):
+        app.join(5)
+        self.assertFalse(app.is_alive(), "main() deveria ter terminado")
+        # A despedida terminou de ser falada antes de main() retornar, uma vez só
+        self.assertEqual(self.falas[-1], "Desligando sistemas. Até logo.")
+        self.assertEqual(sum("Desligando" in f for f in self.falas), 1)
+        self.mocks["keyboard"].unhook_all_hotkeys.assert_called_once()
+
+    def test_voz_encerrar_fecha_depois_da_despedida(self):
+        app = self._iniciar()
+        self._dizer("encerrar")
+        self._confirmar_encerrado(app)
+
+    def test_esc_continua_fechando(self):
+        app = self._iniciar()
+        self.teclas["esc"]()
+        self._confirmar_encerrado(app)
+
+    def test_encerrar_decidido_pela_ia_fecha(self):
+        app = self._iniciar()
+        self.mocks["services.ollama_service"].pensar.return_value = {
+            "acao": "encerrar", "parametro": "", "resposta": "Certo."}
+        with patch.object(self.main, "obter_contexto_obsidian", return_value=""):
+            self._dizer("vamos parar por hoje")
+        self._confirmar_encerrado(app)
+
+    def test_outro_comando_nao_fecha(self):
+        app = self._iniciar()
+        self.mocks["services.system_service"].controlar_sistema.return_value = {
+            "sucesso": True, "mensagem": "São dez horas."}
+        self._dizer("que horas são")
+        app.join(0.8)
+        self.assertTrue(app.is_alive())
+        self.teclas["esc"]()
+        self._confirmar_encerrado(app)
+
+    def test_frases_que_encerram(self):
+        for frase in ["encerrar", "Jarvis, encerrar", "encerrar o jarvis",
+                      "desligar", "desligar o sistema", "encerra por favor", "goodbye"]:
+            with self.subTest(frase=frase):
+                self.assertEqual(self.brain.processar_comando(frase)["acao"], "encerrar")
+        self.mocks["services.windows_service"].encerrar_processo_janela.assert_not_called()
+
+    def test_palavra_no_meio_da_frase_nao_encerra(self):
+        for modulo, funcao in [("system_service", "controlar_sistema"),
+                               ("whatsapp_service", "controlar_whatsapp")]:
+            getattr(self.mocks[f"services.{modulo}"], funcao).return_value = {
+                "sucesso": True, "mensagem": "ok"}
+        self.mocks["services.windows_service"].encerrar_processo_janela.return_value = (True, "ok")
+        for frase in ["manda mensagem pra mãe dizendo que vou desligar o celular",
+                      "desligar o computador", "encerrar o chrome",
+                      "como desligar a luz da sala"]:
+            with self.subTest(frase=frase):
+                r = self.brain.processar_comando(frase)
+                self.assertNotEqual((r or {}).get("acao"), "encerrar")
+
+    def test_despedida_nao_trava_se_a_voz_falhar(self):
+        self.mocks["pyttsx3"].init.return_value.runAndWait.side_effect = lambda: time.sleep(3)
+        with patch.object(self.voice, "TIMEOUT_FALA", 0.1):
+            inicio = time.time()
+            self.voice.falar("tchau", aguardar=True)
+        self.assertLess(time.time() - inicio, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

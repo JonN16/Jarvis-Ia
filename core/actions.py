@@ -20,7 +20,7 @@ def executar(resultado):
             webbrowser.open(parametro)
 
         elif acao == "encerrar":
-            falar("Desligando o sistema.")
+            # A despedida é falada em main(), que é quem fecha o programa
             return False
 
         elif acao == "falar":
