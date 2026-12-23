@@ -91,6 +91,16 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
                     "manter_registro": True}
         return None  # é outro pedido
 
+    # ── WhatsApp: a conversa achada é a certa? ────────────────────
+    if tipo == "whatsapp_confirmar":
+        contato, mensagem = _estado_pendente["contato"], _estado_pendente["mensagem"]
+        _limpar_estado()
+        if eh_sim(comando):
+            return enviar_whatsapp(contato, mensagem)
+        if _eh_cancelamento(comando):
+            return {"acao": "falar", "parametro": "", "resposta": "Ok, não enviei a mensagem."}
+        return None  # é outro pedido
+
     # ── WhatsApp: aguardando contato ──────────────────────────────
     if tipo == "whatsapp_contato":
         mensagem = _estado_pendente.get("mensagem")
@@ -297,6 +307,9 @@ def ciclo_de_comando():
         elif tipo == "whatsapp_contato":
             print("\n[Aguardando] Contato da mensagem:")
             falar("Para quem é a mensagem?")
+        elif tipo == "whatsapp_confirmar":
+            print("\n[Aguardando] Confirmação da conversa:")
+            falar(f"Envio para {_estado_pendente.get('contato')}?")
         elif tipo == "refazer":
             print("\n[Aguardando] Confirmação para refazer:")
             falar("Posso fazer de novo?")

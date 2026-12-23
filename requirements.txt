@@ -12,4 +12,5 @@ pyaudio==0.2.14
 spotipy==2.26.0
 python-dotenv==1.0.0
 pyperclip==1.9.0
+uiautomation==2.0.18
 openwakeword==0.6.0

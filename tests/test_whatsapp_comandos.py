@@ -141,8 +141,7 @@ class PerguntaOContato(BaseJarvis):
             with self.subTest(resposta=resposta):
                 self.setUp()
                 self.falar_para_jarvis("mandar mensagem no whatsapp", resposta)
-                self.whatsapp.assert_called_once_with("conversa", contato="João")
-                self.whatsapp.reset_mock()
+                self.whatsapp.assert_not_called()
                 self.falar_para_jarvis("vou dormir")
                 self.assert_so_enviou("João", "vou dormir")
 
@@ -164,8 +163,7 @@ class PerguntaOContato(BaseJarvis):
 class MensagemNaFalaSeguinte(BaseJarvis):
     def responder(self, fala):
         self.falar_para_jarvis("manda mensagem pro joão")
-        self.whatsapp.assert_called_once_with("conversa", contato="João")
-        self.whatsapp.reset_mock()
+        self.whatsapp.assert_not_called()  # a tela só aparece quando há o que enviar
         self.falar_para_jarvis(fala)
 
     def test_vou_para_casa_agora_e_enviada(self):
@@ -196,6 +194,30 @@ class MensagemNaFalaSeguinte(BaseJarvis):
                 self.assertIsNone(self.main._estado_pendente)
                 self.assertEqual(self.main.executar.call_args.args[0]["resposta"],
                                  "Ok, mensagem cancelada.")
+
+
+class ConfirmaAConversa(BaseJarvis):
+    def setUp(self):
+        super().setUp()
+        self.whatsapp.return_value = {"sucesso": False, "mensagem": "Achei a conversa João Pedro. É para ela?",
+                                      "confirmar": "João Pedro"}
+        self.falar_para_jarvis("manda mensagem pro joão dizendo que vou dormir")
+        self.whatsapp.reset_mock()
+        self.whatsapp.return_value = {"sucesso": True, "mensagem": "ok"}
+
+    def test_sim_envia_para_a_conversa_achada(self):
+        self.falar_para_jarvis("sim")
+        self.assert_so_enviou("João Pedro", "vou dormir")
+
+    def test_nao_desiste(self):
+        self.falar_para_jarvis("não")
+        self.whatsapp.assert_not_called()
+        self.assertIsNone(self.main._estado_pendente)
+
+    def test_outro_pedido_nao_envia(self):
+        self.falar_para_jarvis("que horas são")
+        self.whatsapp.assert_not_called()
+        self.sistema.assert_called_once_with("hora_data")
 
 
 class OutrosComandosContinuam(BaseJarvis):

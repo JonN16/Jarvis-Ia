@@ -1,267 +1,182 @@
 """
-WhatsApp Service - Abre conversas e envia mensagens via automação de UI.
-Suporta WhatsApp Desktop (standalone) e WhatsApp Store.
+Envia mensagens pelo aplicativo do WhatsApp no Windows.
+
+Antes de enviar, confere qual conversa abriu e se o texto está no campo certo.
+Na dúvida, não envia. Para testar sem enviar nada:
+    python -m services.whatsapp_service "Nome do contato"
 """
 
-import os
-import time
-import subprocess
-import pyautogui
-import pyperclip
+import re
+import unicodedata
 
-pyautogui.FAILSAFE = True
-pyautogui.PAUSE = 0.3
+from services.whatsapp_janela import Campo, JanelaWhatsApp, esperar
 
-_DELAY_CURTO  = 0.5
-_DELAY_MEDIO  = 1.2
-_DELAY_LONGO  = 2.5
+_ESPERA_BUSCA = 2.5  # segundos até os resultados aparecerem
+_NAO_CONFERI = "Não consegui conferir a tela do WhatsApp, então não enviei nada."
 
-# Caminhos conhecidos do WhatsApp Desktop (versão standalone, não Store)
-_LOCAL    = os.environ.get("LOCALAPPDATA", "")
-_ROAMING  = os.environ.get("APPDATA", "")
 
-_CAMINHOS_WA = [
-    os.path.join(_LOCAL,   "WhatsApp", "WhatsApp.exe"),
-    os.path.join(_ROAMING, "WhatsApp", "WhatsApp.exe"),
-    os.path.join(_LOCAL,   "Programs", "WhatsApp", "WhatsApp.exe"),
-]
+class _Parar(Exception):
+    """Interrompe o envio; a mensagem é dita ao usuário"""
+
+
+def _normalizar(texto: str) -> str:
+    """Tira acentos, emojis e pontuação: "Lepo Lepo ❤️" → "lepo lepo\""""
+    sem_acento = "".join(c for c in unicodedata.normalize("NFD", texto) if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^\w\s]", " ", sem_acento.lower()).split())
+
+
+def _mesmo_texto(a: str, b: str) -> bool:
+    return " ".join(a.split()) == " ".join(b.split())
 
 
 # ------------------------------------------------------------------
-# Encontrar e abrir o WhatsApp
+# Qual conversa está aberta
 # ------------------------------------------------------------------
 
-def _caminho_whatsapp() -> str | None:
-    """Retorna o caminho do executável do WhatsApp, ou None se não encontrado."""
-    for p in _CAMINHOS_WA:
-        if os.path.exists(p):
-            return p
+# O campo de mensagem costuma se chamar "Digite uma mensagem para João"
+_RE_NOME_DO_CAMPO = re.compile(
+    r"^(?:digite|digitar|escreva|type)\b.*? (?:para|to)(?: o grupo| group)? (.+)$", re.IGNORECASE)
 
-    # Tenta via 'where' (funciona se estiver no PATH — Store ou Desktop)
-    try:
-        resultado = subprocess.check_output(
-            ["where", "WhatsApp.exe"],
-            stderr=subprocess.DEVNULL, text=True, timeout=3
-        ).strip().splitlines()
-        if resultado and os.path.exists(resultado[0].strip()):
-            return resultado[0].strip()
-    except Exception:
-        pass
 
+def _titulo_da_conversa(campo: Campo, contato: str) -> str | None:
+    """O nome da conversa aberta, ou None se ela não parece ser do contato"""
+    m = _RE_NOME_DO_CAMPO.match(campo.nome)
+    # Se o próprio campo diz de quem é a conversa, ele vale mais que o cabeçalho
+    nomes = [m[1]] if m else campo.cabecalho
+    procurado = _normalizar(contato)
+    for nome in nomes:
+        if _normalizar(nome) == procurado:
+            return nome
+    for nome in nomes:
+        if procurado and f" {procurado} " in f" {_normalizar(nome)} ":
+            return nome
     return None
 
 
-def _abrir_whatsapp_processo() -> bool:
-    """
-    Tenta abrir o WhatsApp por vários métodos.
-    Retorna True se conseguiu disparar o processo.
-    """
-    # 1. Caminho direto do executável
-    caminho = _caminho_whatsapp()
-    if caminho:
-        try:
-            subprocess.Popen(caminho)
-            print(f"[WhatsApp] Aberto via executável: {caminho}")
-            return True
-        except Exception as e:
-            print(f"[WhatsApp] Falha no executável: {e}")
-
-    # 2. URI scheme da Store (abre qualquer versão instalada pela Store)
-    try:
-        subprocess.Popen("start whatsapp:", shell=True)
-        print("[WhatsApp] Aberto via URI scheme (Store)")
-        return True
-    except Exception:
-        pass
-
-    # 3. Comando 'WhatsApp' no PATH (versão Store adiciona ao PATH)
-    try:
-        subprocess.Popen("WhatsApp.exe", shell=False)
-        print("[WhatsApp] Aberto via PATH (WhatsApp.exe)")
-        return True
-    except Exception:
-        pass
-
-    # 4. explorer com URI
-    try:
-        subprocess.Popen(["explorer.exe", "whatsapp:"])
-        print("[WhatsApp] Aberto via explorer URI")
-        return True
-    except Exception:
-        pass
-
-    print("[WhatsApp] ❌ Não consegui abrir o WhatsApp por nenhum método")
-    return False
-
-
-def _encontrar_janela_whatsapp():
-    """Retorna a janela do WhatsApp ou None."""
-    try:
-        import pygetwindow as gw
-        todas = gw.getAllWindows()
-        for j in todas:
-            if "whatsapp" in j.title.lower():
-                return j
-    except Exception:
-        pass
-    return None
-
-
-def _focar_whatsapp(espera_max: int = 15) -> bool:
-    """
-    Garante que o WhatsApp está aberto e em foco.
-    Abre se necessário, espera até espera_max segundos.
-    """
-    janela = _encontrar_janela_whatsapp()
-    if janela:
-        try:
-            if janela.isMinimized:
-                janela.restore()
-            janela.activate()
-            time.sleep(_DELAY_MEDIO)
-            return True
-        except Exception:
-            pass
-
-    # Não encontrou — abre
-    print("[WhatsApp] Abrindo WhatsApp...")
-    if not _abrir_whatsapp_processo():
-        return False
-
-    # Aguarda a janela aparecer
-    inicio = time.time()
-    while time.time() - inicio < espera_max:
-        time.sleep(1.5)
-        janela = _encontrar_janela_whatsapp()
-        if janela:
-            try:
-                janela.activate()
-                time.sleep(_DELAY_MEDIO)
-                return True
-            except Exception:
-                pass
-
-    print("[WhatsApp] ⚠️ Janela não apareceu após abrir")
-    return False
-
-
 # ------------------------------------------------------------------
-# Navegação no WhatsApp
+# Passos na janela
 # ------------------------------------------------------------------
 
-def _buscar_contato(nome: str) -> bool:
-    """Abre a busca e procura o contato."""
-    try:
-        pyautogui.hotkey('ctrl', 'f')
-        time.sleep(_DELAY_MEDIO)
-        pyautogui.hotkey('ctrl', 'a')
-        time.sleep(0.2)
-        pyperclip.copy(nome)
-        pyautogui.hotkey('ctrl', 'v')
-        time.sleep(_DELAY_LONGO)
-        pyautogui.press('enter')
-        time.sleep(_DELAY_MEDIO)
-        return True
-    except Exception as e:
-        print(f"[WhatsApp] Erro ao buscar contato '{nome}': {e}")
-        return False
+def _campo_de_busca(janela) -> Campo | None:
+    campo = janela.campo_em_foco()
+    # No topo da janela; o campo de mensagem fica embaixo, e um Enter nele enviaria
+    return campo if campo and campo.altura < 0.4 else None
 
 
-def _digitar_e_enviar(mensagem: str) -> bool:
-    """
-    Cola a mensagem na caixa de texto do WhatsApp e envia.
-    Estratégia: clica na parte inferior central da janela (onde fica a caixa)
-    em vez de usar Tab/Escape que pode fechar a conversa.
-    """
-    try:
-        janela = _encontrar_janela_whatsapp()
-        if not janela:
-            print("[WhatsApp] Janela não encontrada para digitar")
-            return False
+def _campo_de_mensagem(janela, com_cabecalho: bool = False) -> Campo | None:
+    campo = janela.campo_em_foco(com_cabecalho)
+    return campo if campo and campo.altura > 0.6 else None
 
-        # Calcula posição da caixa de mensagem:
-        # centro horizontal, 92% da altura (parte inferior da janela)
-        x = janela.left + janela.width // 2
-        y = janela.top + int(janela.height * 0.92)
 
-        # Clica na caixa de mensagem
-        pyautogui.click(x, y)
-        time.sleep(0.4)
+def _abrir_conversa(janela, contato: str) -> str:
+    """Abre a conversa pela busca e devolve o nome dela"""
+    if not janela.mostrar():
+        raise _Parar("Não consegui abrir o WhatsApp. Verifique se ele está instalado.")
 
-        # Garante que está vazia antes de colar (Ctrl+A não apaga msgs anteriores no WA)
-        # Cola a mensagem via clipboard (preserva acentos e emojis)
-        pyperclip.copy(mensagem)
-        pyautogui.hotkey('ctrl', 'v')
-        time.sleep(0.5)
+    janela.teclar("ctrl+f")
+    if not esperar(lambda: _campo_de_busca(janela), 4):
+        print("[WhatsApp] Parei: a busca não recebeu o cursor")
+        raise _Parar(_NAO_CONFERI)
+    janela.teclar("ctrl+a")
+    janela.colar(contato)
 
-        # Envia com Enter
-        pyautogui.press('enter')
-        time.sleep(0.5)
+    def _busca_preenchida():
+        campo = _campo_de_busca(janela)
+        return campo and _mesmo_texto(campo.texto, contato)
+    if not esperar(_busca_preenchida, 3):
+        print("[WhatsApp] Parei: o contato não apareceu na busca")
+        raise _Parar(_NAO_CONFERI)
 
-        print(f"[WhatsApp] ✅ Mensagem colada e enviada")
-        return True
+    esperar(lambda: False, _ESPERA_BUSCA)
+    if not _busca_preenchida():
+        raise _Parar(_NAO_CONFERI)
+    janela.teclar("enter")
+    if not esperar(lambda: _campo_de_mensagem(janela), 5):
+        raise _Parar(f"Não achei uma conversa com {contato} no WhatsApp. Não enviei nada.")
 
-    except Exception as e:
-        print(f"[WhatsApp] Erro ao enviar: {e}")
-        return False
+    def _titulo():
+        campo = _campo_de_mensagem(janela, com_cabecalho=True)
+        return campo and _titulo_da_conversa(campo, contato)
+    titulo = esperar(_titulo, 3)
+    if not titulo:
+        print("[WhatsApp] Parei: o nome da conversa aberta não confere com o contato")
+        raise _Parar(f"Não consegui confirmar que a conversa aberta é com {contato}. Não enviei nada.")
+    return titulo
+
+
+def _escrever_e_enviar(janela, mensagem: str):
+    janela.colar(mensagem)
+
+    def _escrita():
+        campo = _campo_de_mensagem(janela)
+        return campo and _mesmo_texto(campo.texto, mensagem)
+    if not esperar(_escrita, 3):
+        # Inclui o caso de já haver um rascunho no campo: desfaz só o que foi colado
+        if _campo_de_mensagem(janela):
+            janela.teclar("ctrl+z")
+        raise _Parar("O campo de mensagem não ficou só com o seu texto. Pode haver um rascunho "
+                     "nessa conversa. Não enviei nada.")
+
+    janela.teclar("enter")
+
+    def _saiu():
+        campo = _campo_de_mensagem(janela)
+        return campo and not _mesmo_texto(campo.texto, mensagem)
+    if not esperar(_saiu, 3):
+        raise _Parar("Escrevi a mensagem, mas não consegui confirmar o envio. Confira no WhatsApp.")
 
 
 # ------------------------------------------------------------------
 # API pública
 # ------------------------------------------------------------------
 
-def enviar_mensagem(contato: str, mensagem: str) -> tuple:
-    print(f"[WhatsApp] Enviando para '{contato}': {mensagem[:60]}...")
-    if not _focar_whatsapp():
-        return False, "Não consegui abrir o WhatsApp. Verifique se está instalado."
-    if not _buscar_contato(contato):
-        return False, f"Não encontrei '{contato}' no WhatsApp"
-    # Re-foca a janela após a busca (Enter pode ter desfocado)
-    time.sleep(0.5)
-    janela = _encontrar_janela_whatsapp()
-    if janela:
-        try:
-            janela.activate()
-            time.sleep(0.5)
-        except Exception:
-            pass
-    if not _digitar_e_enviar(mensagem):
-        return False, "Não consegui enviar a mensagem"
-    return True, f"Mensagem enviada para {contato}"
+def _enviar(contato: str, mensagem: str) -> dict:
+    print(f"[WhatsApp] Enviando para '{contato}'")
+    with JanelaWhatsApp() as janela:
+        titulo = _abrir_conversa(janela, contato)
+        if _normalizar(titulo) != _normalizar(contato):
+            # "João" pode ter aberto "João Pedro"
+            return {"sucesso": False, "confirmar": titulo,
+                    "mensagem": f"Achei a conversa {titulo}. É para ela que eu envio?"}
+        _escrever_e_enviar(janela, mensagem)
+    return {"sucesso": True, "mensagem": f"Mensagem enviada para {titulo}"}
 
 
-def abrir_conversa(contato: str) -> tuple:
-    if not _focar_whatsapp():
-        return False, "Não consegui abrir o WhatsApp"
-    if not _buscar_contato(contato):
-        return False, f"Contato '{contato}' não encontrado"
-    return True, f"Conversa com {contato} aberta"
+def _abrir() -> dict:
+    with JanelaWhatsApp(manter_aberta=True) as janela:
+        if janela.mostrar():
+            return {"sucesso": True, "mensagem": "WhatsApp aberto"}
+    return {"sucesso": False, "mensagem": "Não consegui abrir o WhatsApp. Verifique a instalação."}
 
-
-def abrir_whatsapp() -> tuple:
-    if _focar_whatsapp():
-        return True, "WhatsApp aberto"
-    return False, "Não consegui abrir o WhatsApp. Verifique a instalação."
-
-
-# ------------------------------------------------------------------
-# Interface unificada para o brain.py
-# ------------------------------------------------------------------
 
 def controlar_whatsapp(acao: str, contato: str = None, mensagem: str = None) -> dict:
-    if acao == "enviar":
-        if not contato:
-            return {"sucesso": False, "mensagem": "Informe o nome do contato"}
-        if not mensagem:
-            return {"sucesso": False, "mensagem": "Qual mensagem você quer enviar?"}
-        s, m = enviar_mensagem(contato, mensagem)
-        return {"sucesso": s, "mensagem": m}
-    elif acao == "abrir":
-        s, m = abrir_whatsapp()
-        return {"sucesso": s, "mensagem": m}
-    elif acao == "conversa":
-        if not contato:
-            return {"sucesso": False, "mensagem": "Informe o nome do contato"}
-        s, m = abrir_conversa(contato)
-        return {"sucesso": s, "mensagem": m}
+    """
+    Além de "sucesso" e "mensagem", o resultado traz "confirmar" quando a
+    conversa encontrada tem um nome diferente do pedido; nada foi enviado ainda.
+    """
+    try:
+        if acao == "enviar":
+            if not contato:
+                return {"sucesso": False, "mensagem": "Informe o nome do contato"}
+            if not mensagem:
+                return {"sucesso": False, "mensagem": "Qual mensagem você quer enviar?"}
+            return _enviar(contato, mensagem)
+        if acao == "abrir":
+            return _abrir()
+    except _Parar as e:
+        return {"sucesso": False, "mensagem": str(e)}
+    except Exception as e:
+        print(f"[WhatsApp] Erro: {type(e).__name__}: {e}")
+        return {"sucesso": False, "mensagem": "Deu um erro no WhatsApp. Confira se a mensagem foi enviada."}
     return {"sucesso": False, "mensagem": f"Ação '{acao}' não reconhecida"}
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) != 2:
+        sys.exit('Uso: python -m services.whatsapp_service "Nome do contato"')
+    try:
+        with JanelaWhatsApp() as _janela:
+            print(f"Tudo certo: abri a conversa {_abrir_conversa(_janela, sys.argv[1])!r}. Nada foi enviado.")
+    except _Parar as _erro:
+        sys.exit(f"Não funcionou: {_erro}")

@@ -40,7 +40,8 @@ Jarvis-Ia/
 │   ├── gemini_service.py # Integração com o Gemini
 │   ├── app_finder.py     # Localização de aplicativos
 │   ├── spotify_service.py # Integração com Spotify
-│   ├── whatsapp_service.py # Automação do WhatsApp Desktop
+│   ├── whatsapp_service.py # Envio pelo WhatsApp Desktop
+│   ├── whatsapp_janela.py  # Leitura e teclado na janela do WhatsApp
 │   ├── obsidian_service.py # Memória e notas no Obsidian
 │   ├── windows_service.py # Controle de janelas e processos
 │   └── system_service.py # Controle do sistema
@@ -95,6 +96,8 @@ Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, 
 
 O Jarvis lembra dos últimos comandos enquanto está aberto. Diga "você não fez o último comando que eu pedi" ou "tenta de novo" para ele refazer, ou "qual foi o último comando" para ouvir o que você pediu e o que ele respondeu. "Volta para a música que eu pedi" toca de novo a última que você pediu pelo nome, e "não foi essa música que eu pedi" tenta a anterior. Se você disser que algo saiu errado, ele não repete: conta o que entendeu e pede para você dizer de outro jeito. Antes de repetir uma mensagem de WhatsApp, fechar um programa ou desligar o computador, ele pergunta. Essa memória não vai para o Gemini.
 
+A janela do WhatsApp aparece por alguns segundos durante o envio e depois volta a ficar como estava. Não mexa no teclado nesse momento. O Jarvis confere o nome da conversa e o texto antes de enviar; se a conversa tiver um nome diferente do que você disse, ele pergunta. Para testar com um contato sem enviar nada: `python -m services.whatsapp_service "Nome do contato"`.
+
 As notas do Obsidian e os comandos rápidos, como mensagens de WhatsApp, não vão para o Gemini, a menos que você mude `ENVIAR_DADOS_PESSOAIS` para `True` em `config.py`.
 
 ## ⚙️ Configurações
@@ -124,6 +127,7 @@ LANGUAGE = "pt-BR"          # Idioma
 - **spotipy** - Integração com a API do Spotify
 - **python-dotenv** - Variáveis de ambiente (.env)
 - **pyperclip** - Área de transferência (usado pelo WhatsApp)
+- **uiautomation** - Lê a janela do WhatsApp para conferir a conversa antes de enviar
 
 ## 🔄 Fluxo de Funcionamento
 

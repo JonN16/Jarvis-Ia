@@ -388,6 +388,14 @@ def _processar_envio_whatsapp(comando: str) -> dict:
 
 def enviar_whatsapp(contato: str, mensagem: str) -> dict:
     r = controlar_whatsapp("enviar", contato=contato, mensagem=mensagem)
+    if r.get("confirmar"):
+        return {
+            "acao": "aguardar",
+            "tipo": "whatsapp_confirmar",
+            "contato": r["confirmar"],
+            "mensagem": mensagem,
+            "resposta": r["mensagem"],
+        }
     # "envio" permite refazer um pedido que foi montado em mais de uma fala
     return {"acao": "falar", "parametro": "", "resposta": r["mensagem"], "envio": (contato, mensagem)}
 
@@ -397,13 +405,12 @@ def _enviar_ou_perguntar(contato: str | None, mensagem: str | None) -> dict:
         # Tudo numa frase — envia direto
         return enviar_whatsapp(contato, mensagem)
     if contato:
-        # Tem contato mas não tem mensagem — abre conversa E fica aguardando
-        controlar_whatsapp("conversa", contato=contato)
+        # O WhatsApp só abre quando já houver o que enviar
         return {
             "acao": "aguardar",
             "tipo": "whatsapp_mensagem",
             "contato": contato,
-            "resposta": f"Conversa com {contato} aberta. Qual mensagem você quer enviar?",
+            "resposta": f"Qual mensagem você quer enviar para {contato}?",
         }
     return {
         "acao": "aguardar",
