@@ -5,11 +5,30 @@
 import os
 import subprocess
 import threading
-from pathlib import Path
 
+from PIL import Image, ImageDraw
+
+from core.ativacao import Estado
 from services import atalhos
+from ui.orbe import AZUL, CINZA, DOURADO, FUNDO
 
-_ICONE = Path(__file__).with_name("jarvis.ico")
+_LADO = 64
+# O Windows corta a dica do ícone perto daqui
+_MAX_DICA = 120
+
+
+def _desenhar(cor):
+    """O mesmo desenho de jarvis.ico, na cor pedida"""
+    grande = Image.new("RGBA", (_LADO * 4, _LADO * 4))
+    desenho = ImageDraw.Draw(grande)
+    for raio, preenchido in ((126, FUNDO), (106, cor), (84, FUNDO), (51, cor)):
+        desenho.ellipse((128 - raio, 128 - raio, 128 + raio, 128 + raio), fill=preenchido)
+    return grande.resize((_LADO, _LADO), Image.LANCZOS)
+
+
+def _cor(estado):
+    """As cores da janela: com ela fechada, é o ícone que mostra o microfone aberto"""
+    return {Estado.OUVINDO: DOURADO, Estado.PARADO: CINZA}.get(estado, AZUL)
 
 
 def _ver_log():
@@ -20,6 +39,17 @@ class Bandeja:
     def __init__(self, icone):
         self._icone = icone
         self._avisou = False
+        self._cor = AZUL
+
+    def atualizar_status(self, texto, estado):
+        """Mostra o que o Jarvis está fazendo; estado None mantém a cor"""
+        try:
+            self._icone.title = f"Jarvis: {texto}"[:_MAX_DICA]
+            if estado and _cor(estado) != self._cor:
+                self._cor = _cor(estado)
+                self._icone.icon = _desenhar(self._cor)
+        except Exception as e:
+            print(f"[Ícone] Não consegui mudar o ícone: {e}")
 
     def avisar_escondido(self):
         """Na primeira vez, conta para onde a janela foi"""
@@ -43,7 +73,6 @@ def abrir_bandeja(mostrar, encerrar) -> Bandeja | None:
     """
     try:
         import pystray
-        from PIL import Image
 
         item = pystray.MenuItem
         menu = pystray.Menu(
@@ -57,7 +86,7 @@ def abrir_bandeja(mostrar, encerrar) -> Bandeja | None:
             pystray.Menu.SEPARATOR,
             item("Encerrar", lambda: encerrar.set()),
         )
-        icone = pystray.Icon("jarvis", Image.open(_ICONE), "Jarvis", menu)
+        icone = pystray.Icon("jarvis", _desenhar(AZUL), "Jarvis", menu)
         pronto = threading.Event()
 
         def aparecer(icone):

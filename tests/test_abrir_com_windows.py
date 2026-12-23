@@ -88,6 +88,20 @@ def test_sem_o_icone_o_jarvis_abre_mesmo_assim(monkeypatch):
     assert abrir_bandeja(threading.Event(), threading.Event()) is None
 
 
+def test_o_icone_mostra_quando_o_microfone_esta_aberto():
+    from core.ativacao import Estado
+    from ui.bandeja import Bandeja
+    icone = SimpleNamespace(icon=None, title="")
+    bandeja = Bandeja(icone)
+    bandeja.atualizar_status("Pode continuar", Estado.OUVINDO)
+    dourado = icone.icon.tobytes()
+    assert icone.title == "Jarvis: Pode continuar"
+    bandeja.atualizar_status("Parando", None)
+    assert icone.icon.tobytes() == dourado
+    bandeja.atualizar_status("Esperando", Estado.ESPERANDO)
+    assert icone.icon.tobytes() != dourado
+
+
 @pytest.fixture
 def lancador(tmp_path, monkeypatch):
     """O Jarvis.pyw de verdade, rodando um main.py de mentira"""

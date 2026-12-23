@@ -17,6 +17,9 @@ VOICE_RATE = 190
 WAKE_WORD = "hey jarvis"
 # De 0 a 1. Diminua se ele não ouvir você; aumente se ativar sozinho
 WAKE_WORD_SENSIBILIDADE = 0.5
+# Depois de responder, ouve por estes segundos sem precisar da frase de ativação.
+# Com 0, só ouve depois de "hey jarvis" ou F9
+SEGUNDOS_CONTINUAR = 6
 
 LANGUAGE = "pt-BR"
 SPEECH_RECOGNITION_TIMEOUT = 8

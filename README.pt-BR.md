@@ -41,17 +41,25 @@ Na primeira vez, siga o [guia de instalação](docs/INSTALAR.md). Depois disso, 
    - "bom dia" - Hora, tempo, lembretes de hoje e notícias
    - "encerrar" - Desliga o assistente
 
+Depois de responder, ele ouve por mais 6 segundos: é só continuar falando, sem repetir "hey jarvis". Se você não disser nada, ele volta a esperar, sem reclamar. "Obrigado" ou "era só isso" também encerram. Como ninguém o chamou, nesse tempo ele:
+
+- não ouve se o computador estiver tocando música ou vídeo; nesse caso, use "hey jarvis" ou F9
+- ignora o que não parece ser com ele
+- pergunta antes de mandar mensagem, fechar programas ou desligar o computador. Para pular a pergunta, diga "jarvis" no começo
+
+O tempo fica em `SEGUNDOS_CONTINUAR`, em `config.py`; com 0, ele só ouve quando chamado.
+
 Para interromper a fala do Jarvis, diga "hey jarvis" ou aperte F9: ele se cala e já ouve o próximo comando, sem perguntar nada. Se só quiser silêncio, diga "para" ou não diga nada. Com o som alto, o F9 é mais garantido.
 
 Se o Jarvis estiver falando, o botão **Parar** só o cala. Senão, ele fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Fechar a janela ou apertar ESC nela só a esconde, e o Jarvis continua ouvindo.
 
-No ícone perto do relógio, o clique normal mostra a janela. O botão direito tem **Abrir com o Windows** (marque ou desmarque), **Ver o log**, para descobrir o que deu errado, e **Encerrar**, que fecha de verdade. Dizer "encerrar" também fecha. Se o ícone não aparecer, clique na setinha **^** ao lado do relógio.
+O ícone perto do relógio é azul enquanto ele espera, dourado com o microfone aberto para você falar e cinza parado. O clique normal mostra a janela. O botão direito tem **Abrir com o Windows** (marque ou desmarque), **Ver o log**, para descobrir o que deu errado, e **Encerrar**, que fecha de verdade. Dizer "encerrar" também fecha. Se o ícone não aparecer, clique na setinha **^** ao lado do relógio.
 
 Os avisos só tocam com o Jarvis aberto e o computador ligado. Se a hora passar com ele fechado, ele avisa quando abrir.
 
 ## Privacidade
 
-Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita.
+Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita. O mesmo vale para o que for dito nos segundos em que ele espera você continuar, mesmo que não seja com ele; se não parecer um comando, o texto também vai para o Gemini, que decide se deve ignorar.
 
 Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, junto com as últimas perguntas e respostas da conversa. No uso gratuito, o Google usa esse conteúdo para melhorar os produtos dele, e revisores humanos podem ler. Não diga senhas nem dados pessoais nessas conversas.
 
