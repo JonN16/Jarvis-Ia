@@ -5,10 +5,19 @@
 ```
 ┌──────────────────────────────────────────────────────────┐
 │                     USUÁRIO                               │
-│                 (Fala "jarvis...")                        │
+│        (Diz "hey jarvis", aperta F9 ou Iniciar)           │
 └──────────────────────┬───────────────────────────────────┘
                        │
                        ▼
+        ┌──────────────────────────┐
+        │   core/ativacao.py       │
+        │   core/wake_word.py      │
+        │                          │
+        │  - Detecta a frase no PC │
+        │  - Libera o microfone    │
+        └──────────┬───────────────┘
+                   │
+                   ▼
         ┌──────────────────────────┐
         │   core/listener.py       │
         │   (Speech Recognition)   │
@@ -18,7 +27,7 @@
         │  - Retorna comando       │
         └──────────┬───────────────┘
                    │
-                   ▼ (comando = "jarvis xyz...")
+                   ▼ (comando = "abre spotify")
         ┌──────────────────────────┐
         │   core/brain.py          │
         │   (Fast Commands)        │
@@ -32,8 +41,8 @@
                │          │
                │          ▼
                │   ┌──────────────────────┐
-               │   │services/ollama_service
-               │   │   (Ollama LLM)       │
+               │   │services/gemini_service
+               │   │   (Gemini, na nuvem) │
                │   │                      │
                │   │ - Envia prompt       │
                │   │ - Aguarda resposta   │
@@ -80,14 +89,21 @@
 - Tratamento de erros global
 
 ```python
-while True:
-    comando = ouvir()          # listener.py
-    if WAKE_WORD in comando:
-        resultado_rapido = processar_comando(comando)  # brain.py
-        if not resultado_rapido:
-            resultado = pensar(comando)                # ollama_service.py
-        executar(resultado)                            # actions.py
+def ciclo_de_comando():
+    comando = ouvir()                      # listener.py
+    resultado = processar_comando(comando) # brain.py
+    if not resultado:
+        resultado = pensar(comando)        # gemini_service.py
+    executar(resultado)                    # actions.py
 ```
+
+A janela roda na thread principal, como o Tkinter exige. A espera e os comandos rodam em outra thread, controlada por `ativacao.py`.
+
+#### `ativacao.py` - QUANDO OUVIR
+**Responsabilidade:** Iniciar um comando por voz, F9 ou botão, um de cada vez. Se o detector ou o microfone falhar, o F9 continua valendo.
+
+#### `wake_word.py` - FRASE DE ATIVAÇÃO
+**Responsabilidade:** Detectar "hey jarvis" com o openWakeWord, sem enviar áudio para a internet. O microfone é liberado antes de o `listener.py` abri-lo.
 
 #### `listener.py` - ENTRADA DE VOZ
 **Responsabilidade:** Capturar e transcrever voz
@@ -124,7 +140,7 @@ def falar(texto):
 def processar_comando(comando):
     # Retorna ação se for comando rápido
     # Se não for reconhecido, retorna None
-    # → main.py envia para Ollama
+    # → main.py envia para o Gemini
 ```
 
 **Vantagem:** Instantâneo, sem latência, sem servidor
@@ -155,19 +171,18 @@ def executar(resultado):
 
 ### 🔌 services/ (Integrações)
 
-#### `ollama_service.py` - IA LOCAL
-**Responsabilidade:** Comunicar com Ollama
+#### `gemini_service.py` - CONVERSA COM O GEMINI
+**Responsabilidade:** Consultar a API do Google
 
 ```python
 def pensar(comando):
-    # 1. Monta prompt JSON
-    # 2. Envia para Ollama (localhost:11434)
-    # 3. Recebe resposta
-    # 4. Parse JSON
-    # 5. Retorna ação estruturada
+    # 1. Junta histórico e data (e memória do Obsidian, se permitido)
+    # 2. Envia para a API do Gemini
+    # 3. Recebe um JSON no formato exigido (acao, parametro, resposta)
+    # 4. Se algo falhar, retorna uma frase que explica o motivo
 ```
 
-**Requisitos:** Ollama rodando em terminal separado
+**Requisitos:** internet e `GEMINI_API_KEY`. Sem eles, os comandos rápidos continuam funcionando.
 
 #### `app_finder.py` - FINDER DE APPS
 **Responsabilidade:** Localizar e abrir aplicativos
@@ -196,17 +211,21 @@ encerrar_processo(nome)   # Kill process
 ### 🎨 ui/ (Interface)
 
 #### `interface.py` - GUI MODERNA
-**Responsabilidade:** Visualização moderna (ainda não integrada)
+**Responsabilidade:** Mostrar o status e o último comando
 
 ```python
 class JarvisInterface:
-    # Botões Start/Stop
+    # Botões Iniciar/Parar
+    # Outras threads mudam os textos por uma fila
     # Exibe status
     # Mostra comandos
     # Tema escuro
 ```
 
 **Framework:** CustomTkinter (moderna, escura)
+
+#### `orbe.py` - DESENHO ANIMADO
+**Responsabilidade:** Desenhar, com o Pillow, o círculo que muda de cor e de movimento conforme o `Estado` definido em `core/ativacao.py`
 
 ---
 
@@ -215,10 +234,11 @@ class JarvisInterface:
 Todos os valores customizáveis em um único lugar:
 
 ```python
-OLLAMA_URL = "http://localhost:11434/api/generate"
-MODEL_NAME = "llama3.2:3b"
+MODEL_NAME = "gemini-3.5-flash-lite"
+ENVIAR_DADOS_PESSOAIS = False
 VOICE_RATE = 190
-WAKE_WORD = "jarvis"
+WAKE_WORD = "hey jarvis"
+WAKE_WORD_SENSIBILIDADE = 0.5
 APPS = {"spotify": "spotify", ...}
 ```
 
@@ -229,7 +249,7 @@ APPS = {"spotify": "spotify", ...}
 ### Cenário 1: Comando Rápido (< 100ms)
 
 ```
-Usuário: "jarvis abre spotify"
+Usuário: "hey jarvis" → "abre spotify"
               ↓
         listener.py captura
               ↓
@@ -245,15 +265,15 @@ Usuário: "jarvis abre spotify"
 ### Cenário 2: Comando com IA (2-5s)
 
 ```
-Usuário: "jarvis qual é sua cor favorita?"
+Usuário: "hey jarvis" → "qual é sua cor favorita?"
               ↓
         listener.py captura
               ↓
         brain.py não reconhece → None
               ↓
-        ollama_service.py conecta (localhost:11434)
+        gemini_service.py conecta à API
               ↓
-        Ollama processa com llama3.2:3b
+        Gemini processa
               ↓
         Retorna: {acao: "falar", resposta: "..."}
               ↓
@@ -267,9 +287,9 @@ Usuário: "jarvis qual é sua cor favorita?"
 ### Cenário 3: Erro de Conexão
 
 ```
-ollama_service.py tenta conectar
+gemini_service.py tenta conectar
               ↓
-        ConnectionError capturado
+        Erro da API capturado
               ↓
         Retorna resposta de erro
               ↓
@@ -321,24 +341,16 @@ Overhead:
 - Com IA: Rede + processamento + parse JSON
 ```
 
-### Por que usar Ollama em vez de API Online?
+### Por que usar a API do Gemini em vez de IA local?
 ```
 Vantagens:
-- ✅ Offline (sem internet)
-- ✅ Privacidade (roda local)
-- ✅ Sem custo API
-- ✅ Rápido (GPU se tiver)
-- ❌ Requer Ollama rodando
-- ❌ Mais lento que APIs
-```
-
-### Por que JSON para comunicação Ollama?
-```
-Razões:
-- Estruturado
-- Fácil de parse
-- Padrão de API
-- Extensível
+- ✅ Respostas melhores que as de um modelo pequeno local
+- ✅ Nada pesado para instalar ou manter aberto
+- ✅ Uso gratuito
+- ✅ A API responde no formato JSON pedido
+- ❌ Requer internet e uma chave
+- ❌ Limite de perguntas por dia
+- ❌ O Google pode ler e usar o texto da conversa
 ```
 
 ---
@@ -383,10 +395,10 @@ texto = ouvir()
 print(texto)
 ```
 
-### Teste de Ollama
+### Teste do Gemini
 ```python
-# Testar conexão com Ollama
-from services.ollama_service import pensar
+# Testar conexão com o Gemini
+from services.gemini_service import pensar
 resultado = pensar("qual é 2+2?")
 print(resultado)
 ```
@@ -408,14 +420,14 @@ def executar(resultado):
 Todos os prints vão para console com [tags]:
 ```
 [Boot] Inicializando...
-[Processando] Comando detectado: jarvis abre spotify
-[Info] Usando comando rápido
+[Processando] Comando: abre spotify
+[Info] Comando direto detectado.
 [Shutdown] Encerrando aplicação
 ```
 
 ### Testar Offline
 ```python
-# Mock Ollama response
+# Simula uma resposta do Gemini
 resultado = {
     "acao": "falar",
     "parametro": "",

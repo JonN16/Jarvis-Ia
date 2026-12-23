@@ -1,16 +1,17 @@
 # Jarvis Professional AI Assistant
 
-Um assistente de voz profissional baseado em Python com IA local usando Ollama.
+Um assistente de voz profissional baseado em Python que conversa usando o Gemini, do Google.
 
 ## 🎯 Características
 
 - ✅ Voz offline com pyttsx3
-- ✅ IA local com Ollama (llama3.2:3b)
+- ✅ Conversa com o Gemini, no uso gratuito da API
 - ✅ Reconhecimento de voz em português
 - ✅ Estrutura modular e profissional
 - ✅ Comandos rápidos (sem IA)
 - ✅ Sistema de memória
-- ✅ Interface moderna com CustomTkinter
+- ✅ Ativação por voz com "hey jarvis", detectada no próprio computador
+- ✅ Janela com status e último comando (CustomTkinter)
 - ✅ Controle de Windows
 - ✅ Automação de aplicativos
 - ✅ Integração com Spotify (play, pause, busca e volume)
@@ -20,7 +21,7 @@ Um assistente de voz profissional baseado em Python com IA local usando Ollama.
 ## 📁 Estrutura do Projeto
 
 ```
-jarvis_projeto/
+Jarvis-Ia/
 ├── main.py                 # Entrada principal
 ├── config.py              # Configurações
 ├── requirements.txt       # Dependências
@@ -30,11 +31,13 @@ jarvis_projeto/
 │   ├── brain.py          # Processamento de IA (comandos rápidos)
 │   ├── voice.py          # Síntese de voz
 │   ├── listener.py       # Reconhecimento de voz
+│   ├── wake_word.py      # Detecção de "hey jarvis"
+│   ├── ativacao.py       # Ativação por voz, F9 e botões
 │   ├── memory.py         # Sistema de memória
 │   └── actions.py        # Execução de ações
 │
 ├── services/
-│   ├── ollama_service.py # Integração com Ollama
+│   ├── gemini_service.py # Integração com o Gemini
 │   ├── app_finder.py     # Localização de aplicativos
 │   ├── spotify_service.py # Integração com Spotify
 │   ├── whatsapp_service.py # Automação do WhatsApp Desktop
@@ -43,7 +46,8 @@ jarvis_projeto/
 │   └── system_service.py # Controle do sistema
 │
 └── ui/
-    └── interface.py      # Interface gráfica
+    ├── interface.py      # Interface gráfica
+    └── orbe.py           # Desenho animado do estado
 ```
 
 ## 🚀 Como Usar
@@ -60,16 +64,9 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Instalar Ollama
+### 3. Configurar a Chave do Gemini
 
-1. Baixe em: https://ollama.com/
-2. Instale e execute em um terminal separado:
-
-```bash
-ollama run llama3.2:3b
-```
-
-**IMPORTANTE:** Mantenha o terminal do Ollama aberto enquanto usa o Jarvis.
+Crie uma chave gratuita em https://aistudio.google.com/apikey e salve na variável de ambiente `GEMINI_API_KEY`. O passo a passo está em [INSTALAR.md](INSTALAR.md). Sem a chave, só os comandos rápidos funcionam.
 
 ### 4. Executar o Jarvis
 
@@ -79,21 +76,34 @@ python main.py
 
 ## 🎤 Como Usar o Jarvis
 
-Diga "**jarvis**" para ativar e então seu comando:
+1. Diga "**hey jarvis**", com pronúncia em inglês, ou aperte **F9** ou o botão **Iniciar**.
+2. Espere ele responder "Diga seu comando".
+3. Fale o comando:
+   - "abre spotify" - Abre o Spotify
+   - "abre chrome" - Abre o navegador
+   - "qual é sua cor favorita?" - Conversa com IA
+   - "encerrar" - Desliga o assistente
 
-- "jarvis abre spotify" - Abre o Spotify
-- "jarvis abre chrome" - Abre o navegador
-- "jarvis qual é sua cor favorita?" - Conversa com IA
-- "jarvis encerrar" - Desliga o assistente
+O botão **Parar** fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Para sair, diga "encerrar", aperte ESC ou feche a janela.
+
+### Privacidade
+
+Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita.
+
+Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, junto com as últimas perguntas e respostas da conversa. No uso gratuito, o Google usa esse conteúdo para melhorar os produtos dele, e revisores humanos podem ler. Não diga senhas nem dados pessoais nessas conversas.
+
+As notas do Obsidian e os comandos rápidos, como mensagens de WhatsApp, não vão para o Gemini, a menos que você mude `ENVIAR_DADOS_PESSOAIS` para `True` em `config.py`.
 
 ## ⚙️ Configurações
 
 Edite `config.py` para personalizar:
 
 ```python
-WAKE_WORD = "jarvis"        # Palavra-chave
+WAKE_WORD = "hey jarvis"    # Frase de ativação (modelo do openWakeWord)
+WAKE_WORD_SENSIBILIDADE = 0.5  # Menor = ativa com mais facilidade
 VOICE_RATE = 190            # Velocidade da voz
-MODEL_NAME = "llama3.2:3b"  # Modelo Ollama
+MODEL_NAME = "gemini-3.5-flash-lite"  # Modelo do Gemini
+ENVIAR_DADOS_PESSOAIS = False  # Envia notas e comandos rápidos ao Gemini
 LANGUAGE = "pt-BR"          # Idioma
 ```
 
@@ -101,8 +111,10 @@ LANGUAGE = "pt-BR"          # Idioma
 
 - **speech_recognition** - Reconhecimento de voz
 - **pyttsx3** - Síntese de voz
-- **requests** - HTTP para Ollama
+- **google-genai** - API do Gemini
 - **customtkinter** - Interface gráfica
+- **pillow** - Desenho animado da janela
+- **openwakeword** - Detecção de "hey jarvis" (os modelos prontos só permitem uso não comercial)
 - **psutil** - Informações do sistema
 - **keyboard** - Controle de teclado
 - **pyautogui** - Controle de mouse
@@ -113,10 +125,10 @@ LANGUAGE = "pt-BR"          # Idioma
 ## 🔄 Fluxo de Funcionamento
 
 ```
-1. Ouvir comando do usuário
-2. Verificar se contém "jarvis" (wake word)
+1. Esperar "hey jarvis", F9 ou o botão Iniciar
+2. Ouvir comando do usuário
 3. Tentar processar como comando rápido (sem IA)
-4. Se não for comando rápido, consultar Ollama
+4. Se não for comando rápido, consultar o Gemini
 5. Executar ação retornada pela IA
 6. Repitir
 ```
@@ -130,24 +142,30 @@ LANGUAGE = "pt-BR"          # Idioma
 - [ ] Automação de tarefas
 
 ### Melhorias Avançadas
-- [ ] Wake word real (sem "jarvis" explícito)
+- [x] Ativação por voz ("hey jarvis")
 - [ ] Whisper offline (detecção de som)
 - [ ] RAG (Retrieval Augmented Generation)
-- [ ] Múltiplos modelos Ollama
 - [ ] Banco de dados para memória
 - [ ] Interface 3D futurista
 - [ ] Integração com assistentes (Home Assistant)
 
 ## 🐛 Troubleshooting
 
-### Erro: "Não consegui conectar ao Ollama"
-- Verifique se `ollama run llama3.2:3b` está ativo em outro terminal
-- Tente acessar: http://localhost:11434
+### O Jarvis diz que só os comandos rápidos funcionam
+- Ele fala o motivo logo em seguida: chave, limite de uso ou internet
+- Confira a variável `GEMINI_API_KEY` e abra o terminal de novo depois de mudá-la
+- Veja o limite de uso em https://aistudio.google.com/rate-limit
 
 ### Erro: "Não entendi o que você disse"
 - Verifique o microfone
 - Tente falar mais alto e claro
 - Certifique-se de que nenhum ruído está interferindo
+
+### "hey jarvis" não ativa, ou ativa sozinho
+- Na primeira execução é preciso internet para baixar o modelo (cerca de 9 MB)
+- Pronuncie como em inglês, ou diminua `WAKE_WORD_SENSIBILIDADE` em `config.py` (por exemplo, 0.3)
+- Se ele ativar sozinho, aumente o valor (por exemplo, 0.7)
+- O F9 continua funcionando mesmo sem a ativação por voz
 
 ### Erro: Imports não encontrados
 - Reative o ambiente virtual
@@ -157,7 +175,7 @@ LANGUAGE = "pt-BR"          # Idioma
 
 Este projeto é um ótimo exemplo de:
 - Arquitetura de software modular
-- Integração de IA local
+- Integração com IA
 - Automação do Windows
 - Processamento de voz
 - Design de sistemas
@@ -170,4 +188,4 @@ Projeto pessoal - Livre para usar e modificar.
 
 ---
 
-**Desenvolvido com ❤️ usando Python, Ollama e CustomTkinter**
+**Desenvolvido com ❤️ usando Python, Gemini e CustomTkinter**

@@ -13,11 +13,11 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 _SIMULADOS = [
-    "pyautogui", "keyboard", "psutil",
+    "pyautogui", "keyboard",
     "core.listener", "core.actions", "core.voice", "core.memory",
     "services.app_finder", "services.spotify_service", "services.obsidian_service",
     "services.system_service", "services.windows_service",
-    "services.whatsapp_service", "services.ollama_service",
+    "services.whatsapp_service", "services.gemini_service",
 ]
 
 
@@ -121,6 +121,44 @@ class MensagemNaMesmaFrase(BaseJarvis):
     def test_sem_contato_pergunta_para_quem(self):
         self.falar_para_jarvis("manda mensagem dizendo que vou dormir")
         self.whatsapp.assert_not_called()
+        self.assert_nenhuma_outra_acao()
+
+
+class PerguntaOContato(BaseJarvis):
+    def test_pedidos_sem_contato_perguntam_para_quem(self):
+        for pedido in ["mandar mensagem no whatsapp", "manda mensagem", "quero enviar uma mensagem",
+                       "mandar um zap", "mandar mensagem para o whatsapp"]:
+            with self.subTest(pedido=pedido):
+                self.setUp()
+                self.falar_para_jarvis(pedido)
+                self.whatsapp.assert_not_called()
+                self.assert_nenhuma_outra_acao()
+                self.assertEqual(self.main.executar.call_args.args[0]["resposta"],
+                                 "Para quem você quer mandar mensagem?")
+
+    def test_contato_e_depois_mensagem(self):
+        for resposta in ["joão", "pro joão", "é para o joão", "manda pro joão",
+                         "manda mensagem pro joão no whatsapp"]:
+            with self.subTest(resposta=resposta):
+                self.setUp()
+                self.falar_para_jarvis("mandar mensagem no whatsapp", resposta)
+                self.whatsapp.assert_called_once_with("conversa", contato="João")
+                self.whatsapp.reset_mock()
+                self.falar_para_jarvis("vou dormir")
+                self.assert_so_enviou("João", "vou dormir")
+
+    def test_contato_e_mensagem_na_mesma_resposta(self):
+        self.falar_para_jarvis("mandar mensagem no whatsapp", "pro joão dizendo que vou dormir")
+        self.assert_so_enviou("João", "vou dormir")
+
+    def test_mensagem_dita_no_pedido_nao_se_perde(self):
+        self.falar_para_jarvis("manda mensagem no whatsapp dizendo que vou dormir", "joão")
+        self.assert_so_enviou("João", "vou dormir")
+
+    def test_cancelar_em_vez_de_dizer_o_contato(self):
+        self.falar_para_jarvis("mandar mensagem no whatsapp", "cancela")
+        self.whatsapp.assert_not_called()
+        self.assertIsNone(self.main._estado_pendente)
         self.assert_nenhuma_outra_acao()
 
 

@@ -7,8 +7,17 @@ from config import VOICE_RATE, VOICE_ENGINE
 speech_lock = threading.Lock()
 
 
-def falar(texto):
-    """Speak out text using text-to-speech"""
+# Tempo máximo de espera pela fala, para não travar se o motor de voz falhar
+TIMEOUT_FALA = 15
+
+
+def falar(texto, aguardar=False):
+    """
+    Speak out text using text-to-speech
+
+    A fala roda em uma thread daemon. Use aguardar=True quando o programa
+    for fechar em seguida, senão a fala é cortada no meio.
+    """
     print(f"Jarvis: {texto}")
 
     def _speak():
@@ -34,3 +43,5 @@ def falar(texto):
 
     t = threading.Thread(target=_speak, daemon=True)
     t.start()
+    if aguardar:
+        t.join(TIMEOUT_FALA)

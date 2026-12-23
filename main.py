@@ -1,16 +1,19 @@
 import re
-import subprocess
-import psutil
-import time
+import threading
+import signal
 import keyboard
 from core.listener import ouvir, reset_microphone
 from core.actions import executar
-from core.brain import processar_comando, obter_contexto_obsidian, remover_texto_mensagem
-from services.ollama_service import pensar, adicionar_ao_historico, limpar_historico
+from core.brain import (
+    processar_comando, obter_contexto_obsidian, remover_texto_mensagem, responder_contato_whatsapp
+)
+from services.gemini_service import pensar, verificar_gemini, adicionar_ao_historico, limpar_historico
 from services.whatsapp_service import controlar_whatsapp
 from core.voice import falar
 from core.memory import adicionar_historico as salvar_historico_disco
 from services.obsidian_service import buscar_aprendizado
+from core.ativacao import Ativador, Estado
+from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS
 
 
 # ------------------------------------------------------------------
@@ -18,6 +21,9 @@ from services.obsidian_service import buscar_aprendizado
 # Ex: "manda mensagem pra mãe" → aguarda a mensagem na próxima fala
 # ------------------------------------------------------------------
 _estado_pendente: dict | None = None
+
+# Sinalizado por ESC, pela janela ou pelo comando de voz "encerrar"; main() espera por ele
+_encerrar = threading.Event()
 
 
 # Só cancela quando a fala inteira é um cancelamento. "vou para casa" e
@@ -57,6 +63,15 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
 
     tipo = _estado_pendente.get("tipo")
 
+    # ── WhatsApp: aguardando contato ──────────────────────────────
+    if tipo == "whatsapp_contato":
+        mensagem = _estado_pendente.get("mensagem")
+        _limpar_estado()
+
+        if _eh_cancelamento(comando):
+            return {"acao": "falar", "parametro": "", "resposta": "Ok, mensagem cancelada."}
+        return responder_contato_whatsapp(comando, mensagem)
+
     # ── WhatsApp: aguardando mensagem ─────────────────────────────
     if tipo == "whatsapp_mensagem":
         contato = _estado_pendente.get("contato", "")
@@ -73,24 +88,37 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
     return None
 
 
-def verificar_ollama():
-    for proc in psutil.process_iter(['name']):
-        if proc.info['name'].lower() == "ollama app.exe":
-            print("[System] Ollama já está em execução.")
-            return True
-    print("[System] Ollama não detectado. Iniciando servidor...")
-    try:
-        subprocess.Popen(["ollama", "serve"], shell=True)
-        time.sleep(3)
-        return True
-    except Exception as e:
-        print(f"[Erro] Falha ao iniciar Ollama: {e}")
-        return False
+# Janela aberta por main(); None quando o ciclo roda sem ela
+_janela = None
+
+
+def _mostrar_status(texto, estado):
+    print(f"[Status] {texto}")
+    if _janela:
+        _janela.atualizar_status(texto, estado)
+
+
+def _lembrar_comando(comando, resultado):
+    """Põe um comando rápido na conversa com a IA, se o usuário permitir"""
+    if ENVIAR_DADOS_PESSOAIS:
+        adicionar_ao_historico("user", comando)
+        adicionar_ao_historico("assistant", resultado.get("resposta", ""))
+
+
+def _aguardar_proxima_fala(comando, resultado):
+    """Guarda o que falta saber (ex: contato ou mensagem do WhatsApp) e pergunta"""
+    global _estado_pendente
+    _estado_pendente = {
+        "tipo":     resultado.get("tipo"),
+        "contato":  resultado.get("contato", ""),
+        "mensagem": resultado.get("mensagem"),
+    }
+    _lembrar_comando(comando, resultado)
+    executar({"acao": "falar", "parametro": "", "resposta": resultado.get("resposta", "")})
+    print(f"[Aguardando] Estado: {_estado_pendente}")
 
 
 def ciclo_de_comando():
-    global _estado_pendente
-
     # Prompt muda se há estado pendente
     if _estado_pendente:
         tipo = _estado_pendente.get("tipo")
@@ -98,6 +126,9 @@ def ciclo_de_comando():
             contato = _estado_pendente.get("contato", "")
             print(f"\n[Aguardando] Mensagem para {contato}:")
             falar(f"Qual mensagem você quer enviar para {contato}?")
+        elif tipo == "whatsapp_contato":
+            print("\n[Aguardando] Contato da mensagem:")
+            falar("Para quem é a mensagem?")
         else:
             print("\n[Ouvindo] Como posso ajudar?")
             falar("Diga seu comando.")
@@ -105,21 +136,26 @@ def ciclo_de_comando():
         print("\n[Ouvindo] Como posso ajudar?")
         falar("Diga seu comando.")
 
+    _mostrar_status("Ouvindo...", Estado.OUVINDO)
     comando = ouvir()
     if not comando:
         return
 
     print(f"[Processando] Comando: {comando}")
+    if _janela:
+        _janela.atualizar_comando(comando)
+    _mostrar_status("Processando...", Estado.PROCESSANDO)
     salvar_historico_disco(comando)
 
     # ── Estado pendente — resolve antes de qualquer outra coisa ──────
     resultado_pendente = _resolver_estado_pendente(comando)
     if resultado_pendente:
+        if resultado_pendente.get("acao") == "aguardar":
+            _aguardar_proxima_fala(comando, resultado_pendente)
+            return
         print("[Info] Estado pendente resolvido.")
-        adicionar_ao_historico("user", comando)
-        adicionar_ao_historico("assistant", resultado_pendente.get("resposta", ""))
+        _lembrar_comando(comando, resultado_pendente)
         executar(resultado_pendente)
-        print("\n[Standby] Aperte F9 para falar novamente...")
         return
 
     # ── Limpar histórico ──────────────────────────────────────────────
@@ -128,7 +164,6 @@ def ciclo_de_comando():
                                         "nova conversa", "recomeçar conversa", "zerar conversa"]):
         limpar_historico()
         falar("Histórico de conversa limpo. Podemos começar do zero.")
-        print("\n[Standby] Aperte F9 para falar novamente...")
         return
 
     # ── Passo 1: comando rápido (brain.py) ────────────────────────────
@@ -139,32 +174,21 @@ def ciclo_de_comando():
 
         # brain.py pediu para aguardar próxima fala (ex: WhatsApp sem mensagem)
         if resultado.get("acao") == "aguardar":
-            _estado_pendente = {
-                "tipo":    resultado.get("tipo"),
-                "contato": resultado.get("contato", ""),
-            }
-            adicionar_ao_historico("user", comando)
-            adicionar_ao_historico("assistant", resultado.get("resposta", ""))
-            executar({"acao": "falar", "parametro": "",
-                      "resposta": resultado.get("resposta", "")})
-            print(f"[Aguardando] Estado: {_estado_pendente}")
-            print("[Standby] Aperte F9 para continuar...")
+            _aguardar_proxima_fala(comando, resultado)
             return
 
-        adicionar_ao_historico("user", comando)
-        adicionar_ao_historico("assistant", resultado.get("resposta", ""))
+        _lembrar_comando(comando, resultado)
 
     else:
         # ── Passo 2: contexto do Obsidian ─────────────────────────────
-        print("[Info] Buscando contexto no Obsidian...")
-        contexto_obsidian = obter_contexto_obsidian(comando)
+        contexto_obsidian = obter_contexto_obsidian(comando) if ENVIAR_DADOS_PESSOAIS else None
         if contexto_obsidian:
             print("[Info] Contexto encontrado.")
         else:
             print("[Info] Nenhum contexto relevante no Obsidian")
 
-        # ── Passo 3: Ollama ───────────────────────────────────────────
-        print("[Info] Consultando Ollama com contexto...")
+        # ── Passo 3: Gemini ───────────────────────────────────────────
+        print("[Info] Consultando Gemini...")
         resultado = pensar(comando, contexto_obsidian)
 
         # ── Passo 4: complementa com Obsidian se IA não soube ─────────
@@ -178,30 +202,52 @@ def ciclo_de_comando():
                 if infos:
                     resultado["resposta"] += f" (Também sei que: {'; '.join(infos[:2])})"
 
-    executar(resultado)
-    print("\n[Standby] Aperte F9 para falar novamente...")
+    if executar(resultado) is False:
+        _encerrar.set()
+        return
+
+
+def _criar_detector():
+    # Importado aqui para que o F9 funcione mesmo sem o openWakeWord
+    from core.wake_word import DetectorWakeWord
+    return DetectorWakeWord()
 
 
 def main():
+    global _janela
+    from ui.interface import JarvisInterface
+
     print("=" * 50)
     print("  JARVIS - Professional AI Assistant")
     print("=" * 50)
 
-    if not verificar_ollama():
-        print("[Erro Crítico] Não foi possível conectar ao Ollama.")
-        return
-
+    # Sem o Gemini, os comandos rápidos continuam funcionando
+    problema = verificar_gemini()
     print("\n[Boot] Sistemas prontos.")
-    falar("Sistemas inicializados e Ollama conectado.")
+    if problema:
+        falar(f"Sistemas inicializados, mas só com os comandos rápidos. {problema}")
+    else:
+        falar("Sistemas inicializados e Gemini conectado.")
+
+    _encerrar.clear()
+    ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status)
+    _janela = JarvisInterface(ativador.pedir_comando, ativador.pausar, _encerrar)
 
     ATALHO = 'f9'
-    keyboard.add_hotkey(ATALHO, ciclo_de_comando)
-    print(f"[Ready] Pressione '{ATALHO}' para falar")
-    print("[Ready] Pressione 'ESC' para encerrar\n")
+    keyboard.add_hotkey(ATALHO, ativador.pedir_comando)
+    keyboard.add_hotkey('esc', _encerrar.set)
+    # Sem isto o Tkinter engole o Ctrl+C do terminal
+    signal.signal(signal.SIGINT, lambda *_: _encerrar.set())
+    print(f"[Ready] Diga '{WAKE_WORD}' ou pressione '{ATALHO}' para falar")
+    print("[Ready] Pressione 'ESC', feche a janela ou diga 'encerrar' para sair\n")
 
-    keyboard.wait('esc')
+    threading.Thread(target=ativador.rodar, daemon=True).start()
+    # O Tkinter precisa rodar na thread principal
+    _janela.rodar()
+
     print("[Shutdown] Encerrando aplicação...")
-    falar("Desligando sistemas. Até logo.")
+    keyboard.unhook_all_hotkeys()
+    falar("Desligando sistemas. Até logo.", aguardar=True)
     reset_microphone()
 
 

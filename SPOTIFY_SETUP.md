@@ -85,35 +85,35 @@ python -c "from services.spotify_service import get_spotify_service; get_spotify
 
 ### Tocar Músicas
 ```
-"jarvis spotify tocar música crônicas de um babaca"
-"jarvis spotify tocar quarta cadeira"
-"jarvis spotify colocar música angra"
+"spotify tocar música crônicas de um babaca"
+"spotify tocar quarta cadeira"
+"spotify colocar música angra"
 ```
 
 ### Controles de Reprodução
 ```
-"jarvis spotify pausar"
-"jarvis spotify retomar"
-"jarvis spotify próxima música"
-"jarvis spotify música anterior"
+"spotify pausar"
+"spotify retomar"
+"spotify próxima música"
+"spotify música anterior"
 ```
 
 ### Volume
 ```
-"jarvis spotify volume 50"
-"jarvis spotify volume 80"
+"spotify volume 50"
+"spotify volume 80"
 ```
 
 ### Fila
 ```
-"jarvis spotify adicionar à fila next track"
-"jarvis spotify colocar na fila metallica"
+"spotify adicionar à fila next track"
+"spotify colocar na fila metallica"
 ```
 
 ### Informações
 ```
-"jarvis spotify música atual"
-"jarvis spotify o que está tocando"
+"spotify música atual"
+"spotify o que está tocando"
 ```
 
 ## 🔧 Solução de Problemas
@@ -137,10 +137,10 @@ python -c "from services.spotify_service import get_spotify_service; get_spotify
 
 **Solução para contas gratuitas**: Use os comandos de mídia gerais (sem "spotify"):
 ```
-"jarvis pausar música"      # Pausa qualquer player
-"jarvis próxima música"     # Pula para próxima
-"jarvis música anterior"    # Volta para anterior
-"jarvis dar play"           # Retoma reprodução
+"pausar música"      # Pausa qualquer player
+"próxima música"     # Pula para próxima
+"música anterior"    # Volta para anterior
+"dar play"           # Retoma reprodução
 ```
 
 ### Token expirado
@@ -167,7 +167,7 @@ Agora que o Spotify está configurado, você pode:
 
 1. **Testar os comandos** - Use os exemplos acima
 2. **Personalizar** - Edite `core/brain.py` para adicionar mais comandos
-3. **Integrar com IA** - O Ollama também pode controlar o Spotify
+3. **Integrar com IA** - O Gemini também pode controlar o Spotify
 4. **Criar playlists** - Use a fila para organizar músicas
 
 ## 💡 Dicas
