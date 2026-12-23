@@ -44,6 +44,7 @@ Jarvis-Ia/
 │
 ├── services/
 │   ├── gemini_service.py # Integração com o Gemini
+│   ├── busca_service.py  # Pesquisa na internet (Tavily e Wikipédia)
 │   ├── app_finder.py     # Localização de aplicativos
 │   ├── spotify_service.py # Integração com Spotify
 │   ├── whatsapp_service.py # Envio pelo WhatsApp Desktop
@@ -96,6 +97,7 @@ python main.py
    - "abre chrome" - Abre o navegador
    - "abrir o aplicativo ..." - Abre qualquer programa que apareça no Menu Iniciar, ou avisa se não encontrar
    - "qual é sua cor favorita?" - Conversa com IA
+   - "quanto está o dólar?" - Pesquisa na internet e responde
    - "me lembra de pagar a conta amanhã às 9" - Avisa por voz na hora
    - "timer de 5 minutos" ou "me acorda às 7" - Repete até você responder
    - "previsão do tempo" - Na primeira vez, pergunta sua cidade
@@ -118,7 +120,7 @@ O Jarvis lembra dos últimos comandos enquanto está aberto. Diga "você não fe
 
 A janela do WhatsApp aparece por alguns segundos durante o envio e depois volta a ficar como estava. Não mexa no teclado nesse momento. O Jarvis confere o nome da conversa e o texto antes de enviar; se a conversa tiver um nome diferente do que você disse, ele pergunta e lembra da resposta. Essa lista fica só no seu computador, em `conversas_whatsapp.json`; apague o arquivo para ele esquecer. Para testar com um contato sem enviar nada: `python -m services.whatsapp_service "Nome do contato"`.
 
-Os lembretes ficam em `lembretes.json`, no seu computador. Para a previsão do tempo, só a cidade é enviada ao Open-Meteo. As notícias vêm do G1.
+Os lembretes ficam em `lembretes.json`, no seu computador. Para a previsão do tempo, só a cidade é enviada ao Open-Meteo. As notícias vêm do G1. Quando a resposta depende de algo atual, o Gemini escolhe o texto da pesquisa, e o Jarvis o envia ao [Tavily](https://tavily.com), um buscador gratuito que não pede conta, ou à Wikipédia, se ele falhar. Cada pesquisa conta como duas perguntas no limite gratuito do Gemini. Se o Tavily avisar no terminal que passou do limite (erro 429), crie uma chave grátis no site dele, sem cartão, e salve em `TAVILY_API_KEY`: ela dá 1.000 pesquisas por mês.
 
 As notas do Obsidian e os comandos rápidos, como mensagens de WhatsApp, não vão para o Gemini, a menos que você mude `ENVIAR_DADOS_PESSOAIS` para `True` em `config.py`.
 

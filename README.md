@@ -18,7 +18,7 @@ A voice assistant for Windows that understands Brazilian Portuguese. Say "hey ja
 | Notes and memory in Obsidian | "lembre que meu aniversário é em maio" |
 | Corrections | "não foi essa música que eu pedi", "tenta de novo" |
 | Classes and grades from JúpiterWeb (USP) | "quais minhas aulas amanhã", "saiu nota nova" |
-| Anything else | Answered by Google's Gemini, on the free API tier |
+| Anything else | Answered by Google's Gemini, on the free API tier, with a web lookup when the answer may have changed |
 
 You can interrupt it while it speaks by saying "hey jarvis" or pressing F9.
 
@@ -89,6 +89,7 @@ Windows, the microphone and every online service are simulated, so the tests run
 - WhatsApp messages and Obsidian notes are not sent to Gemini unless `ENVIAR_DADOS_PESSOAIS` is turned on in `config.py`.
 - For JúpiterWeb, you type the password on the university's own page. Jarvis never reads or stores it, and grades stay on the computer. Setup is in [JUPITER_SETUP.md](JUPITER_SETUP.md) (in Portuguese).
 - Weather requests send only the city to Open-Meteo.
+- Web lookups send only the search text, written by Gemini, to Tavily, or to Wikipedia if Tavily is unavailable. No account is needed; an optional free `TAVILY_API_KEY` raises the limit.
 
 ## Built with
 

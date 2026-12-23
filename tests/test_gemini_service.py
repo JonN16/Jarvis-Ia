@@ -71,6 +71,44 @@ class TesteGemini(unittest.TestCase):
         self.assertEqual([c["role"] for c in conteudo], ["user", "model", "user"])
         self.assertEqual(conteudo[0]["parts"][0]["text"], "qual a capital da França")
 
+    def _pesquisar(self, achados):
+        """Faz uma pergunta em que o Gemini pede uma pesquisa antes de responder"""
+        respostas = [{"acao": "pesquisar", "parametro": "cotação do dólar hoje", "resposta": ""},
+                     {"resposta": "O dólar fechou a cinco reais.", "acao": "abrir_site"}]
+
+        def servidor(pedido):
+            self._responder(json.dumps(respostas[len(self.pedidos)]))
+            return self._servidor(pedido)
+        self.gemini._cliente = genai.Client(
+            api_key="chave-de-teste",
+            http_options=types.HttpOptions(
+                httpx_client=httpx2.Client(transport=httpx2.MockTransport(servidor))))
+        with patch.object(self.gemini, "pesquisar", return_value=achados) as pesquisar:
+            resultado = self.gemini.pensar("quanto está o dólar", "gosta de jogos")
+        pesquisar.assert_called_once_with("cotação do dólar hoje")
+        return resultado
+
+    def test_pesquisa_na_internet_e_responde(self):
+        resultado = self._pesquisar("- 23/12/2026: Dólar fecha a R$ 5")
+        # O que veio da internet nunca aciona nada no computador
+        self.assertEqual(resultado, {"acao": "falar", "parametro": "",
+                                     "resposta": "O dólar fechou a cinco reais."})
+        enviado = self._enviado()
+        self.assertIn("Dólar fecha a R$ 5", enviado["contents"][-1]["parts"][0]["text"])
+        formato = enviado["generationConfig"]["responseJsonSchema"]
+        self.assertEqual(list(formato["properties"]), ["resposta"])
+        self.assertEqual(self.gemini.obter_historico(), [
+            {"role": "user", "content": "quanto está o dólar"},
+            {"role": "assistant", "content": "O dólar fechou a cinco reais."}])
+
+    def test_pesquisa_sem_resultado_avisa(self):
+        self.assertIn("não encontrei", self._pesquisar("")["resposta"])
+        self.assertEqual(len(self.pedidos), 1)
+
+    def test_pesquisa_fora_do_ar_avisa(self):
+        self.assertIn("Não consegui pesquisar", self._pesquisar(None)["resposta"])
+        self.assertEqual(len(self.pedidos), 1)
+
     def test_recebe_a_lista_de_comandos(self):
         self.gemini.pensar("o que você consegue fazer")
         instrucao = self._enviado()["systemInstruction"]["parts"][0]["text"]
