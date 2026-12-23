@@ -12,6 +12,8 @@ COMANDOS = [
     ("fechar aplicativos", ["fechar chrome"]),
     ("mandar mensagem no WhatsApp e abrir o WhatsApp",
      ["manda mensagem para Ana dizendo que já cheguei", "abrir whatsapp"]),
+    ("passar pedidos ao Muse, o agente da Meta, pelo WhatsApp; a resposta dele chega lá",
+     ["pede pro Muse me lembrar da prova dia 15", "pergunta pro Muse o que eu tenho amanhã"]),
     ("tocar e controlar música no Spotify, com a conta Premium conectada",
      ["tocar Legião Urbana", "tocar playlist treino", "colocar música no spotify", "pausar spotify",
       "próxima no spotify", "o que está tocando no spotify",
