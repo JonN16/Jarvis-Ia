@@ -81,6 +81,7 @@ python main.py
 3. Fale o comando:
    - "abre spotify" - Abre o Spotify
    - "abre chrome" - Abre o navegador
+   - "abrir o aplicativo ..." - Abre qualquer programa que apareça no Menu Iniciar, ou avisa se não encontrar
    - "qual é sua cor favorita?" - Conversa com IA
    - "encerrar" - Desliga o assistente
 

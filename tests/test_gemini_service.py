@@ -71,6 +71,19 @@ class TesteGemini(unittest.TestCase):
         self.assertEqual([c["role"] for c in conteudo], ["user", "model", "user"])
         self.assertEqual(conteudo[0]["parts"][0]["text"], "qual a capital da França")
 
+    def test_recebe_a_lista_de_comandos(self):
+        self.gemini.pensar("o que você consegue fazer")
+        instrucao = self._enviado()["systemInstruction"]["parts"][0]["text"]
+        self.assertIn("mandar mensagem no WhatsApp", instrucao)
+        self.assertIn("Spotify", instrucao)
+
+    def test_corrige_so_a_resposta_que_falhou(self):
+        self.gemini.pensar("abrir steam")
+        self.gemini.corrigir_ultima_resposta("outra resposta", "x")
+        self.assertEqual(self.gemini.obter_historico()[-1]["content"], RESPOSTA["resposta"])
+        self.gemini.corrigir_ultima_resposta(RESPOSTA["resposta"], "Não achei a Steam.")
+        self.assertEqual(self.gemini.obter_historico()[-1]["content"], "Não achei a Steam.")
+
     def test_erros_sao_explicados_em_voz_alta(self):
         for status, mensagem, trecho in [
             (400, "API key not valid. Please pass a valid API key.", "chave"),

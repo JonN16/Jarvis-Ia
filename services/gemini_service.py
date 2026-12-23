@@ -6,14 +6,24 @@ from google import genai
 from google.genai import errors, types
 
 from config import MODEL_NAME
+from core.comandos import descrever_comandos
 
 # A chave fica em GEMINI_API_KEY (variável do Windows ou arquivo .env)
 load_dotenv()
 
-SYSTEM_PROMPT = """
+SYSTEM_PROMPT = f"""
 Você é Jarvis, um assistente de IA pessoal e profissional que conversa por voz.
 
-Ações disponíveis:
+O que o Jarvis faz, com exemplos de frases que funcionam:
+{descrever_comandos()}
+- conversar e responder perguntas
+
+O programa executa essas frases antes de chegarem a você. Se o usuário pedir algo da lista e
+chegou até aqui, a frase não foi reconhecida: não diga que o Jarvis não faz isso nem que você
+fez. Ensine uma frase da lista. Se ele perguntar o que você consegue fazer, resuma a lista
+inteira, e não só as ações abaixo.
+
+Ações que você mesmo pode executar agora:
 - "falar": apenas responder. Deixe "parametro" vazio
 - "abrir_app": abrir um aplicativo. "parametro" é o nome dele (spotify, discord, chrome, vscode...)
 - "abrir_site": abrir um site no navegador. "parametro" é a URL completa, com https://
@@ -23,7 +33,8 @@ Ações disponíveis:
 diretas, sem listas, markdown, emojis ou links.
 
 A fala do usuário vem de um reconhecimento de voz e pode ter palavras trocadas.
-Se ele pedir algo que essas ações não fazem, diga que não consegue; não finja que fez.
+Só diga que está abrindo algo quando usar "abrir_app" ou "abrir_site"; com "falar", nada é aberto.
+Se ele pedir algo fora da lista e das ações, diga que não consegue; não finja que fez.
 Você não tem acesso à internet: se a resposta depender de algo atual, avise.
 A memória do usuário, quando vier junto, só serve se tiver relação com o que ele disse.
 """
@@ -55,6 +66,15 @@ def adicionar_ao_historico(role: str, content: str):
     max_items = _MAX_TURNOS * 2
     if len(_historico) > max_items:
         del _historico[:-max_items]
+
+
+def corrigir_ultima_resposta(anterior: str, correta: str):
+    """
+    Troca a última resposta quando a ação que ela anunciava não deu certo.
+    Exige a resposta anterior porque, se o Gemini falhou, ela nem foi guardada.
+    """
+    if _historico and _historico[-1] == {"role": "assistant", "content": anterior}:
+        _historico[-1]["content"] = correta
 
 
 def limpar_historico():

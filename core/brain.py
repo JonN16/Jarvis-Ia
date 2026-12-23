@@ -5,6 +5,7 @@ Brain module - Contains core AI processing logic
 import re
 import webbrowser
 import pyautogui
+from core.comandos import avisar_nao_encontrado, extrair_app
 from services.app_finder import abrir_app
 from services.spotify_service import controlar_spotify, buscar_musica
 from services.obsidian_service import (
@@ -529,6 +530,12 @@ def eh_comando_encerrar(comando: str) -> bool:
 # Processador principal
 # ------------------------------------------------------------------
 
+def _abrir_e_avisar(app: str, nome: str) -> dict:
+    """Abre o app e só diz que abriu se deu certo"""
+    resposta = f"Abrindo {nome}" if abrir_app(app) else avisar_nao_encontrado(nome)
+    return {"acao": "falar", "parametro": "", "resposta": resposta}
+
+
 def processar_comando(comando):
     """
     Processa o comando antes de enviar à IA.
@@ -702,8 +709,7 @@ def processar_comando(comando):
             # Sem dizer qual música, continua a última que estava no Spotify
             resultado = buscar_musica(musica) if musica else controlar_spotify("play")
             return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
-        abrir_app("spotify")
-        return {"acao": "falar", "parametro": "", "resposta": "Abrindo Spotify"}
+        return _abrir_e_avisar("spotify", "Spotify")
 
     # ── 7. PESQUISA / SITES ──────────────────────────────────────────
     # Pesquisa no Google
@@ -748,32 +754,24 @@ def processar_comando(comando):
 
     # ── 9. APLICATIVOS ────────────────────────────────────────────────
     if "discord" in comando_lower:
-        abrir_app("discord")
-        return {"acao": "falar", "parametro": "", "resposta": "Abrindo Discord"}
+        return _abrir_e_avisar("discord", "Discord")
     if any(w in comando_lower for w in ["chrome", "navegador", "browser"]):
-        abrir_app("chrome")
-        return {"acao": "falar", "parametro": "", "resposta": "Abrindo Chrome"}
+        return _abrir_e_avisar("chrome", "Chrome")
     if any(w in comando_lower for w in ["vscode", "visual studio", "code"]):
-        abrir_app("vscode")
-        return {"acao": "falar", "parametro": "", "resposta": "Abrindo Visual Studio Code"}
+        return _abrir_e_avisar("vscode", "Visual Studio Code")
     if any(w in comando_lower for w in ["calc", "calculadora"]):
-        abrir_app("calculator")
-        return {"acao": "falar", "parametro": "", "resposta": "Abrindo Calculadora"}
+        return _abrir_e_avisar("calculator", "Calculadora")
     if any(w in comando_lower for w in ["notepad", "bloco de notas"]):
-        abrir_app("notepad")
-        return {"acao": "falar", "parametro": "", "resposta": "Abrindo Notepad"}
+        return _abrir_e_avisar("notepad", "Notepad")
     if any(w in comando_lower for w in ["explorer", "arquivos", "files"]):
-        abrir_app("explorer")
-        return {"acao": "falar", "parametro": "", "resposta": "Abrindo Explorador de Arquivos"}
+        return _abrir_e_avisar("explorer", "Explorador de Arquivos")
     if any(w in comando_lower for w in ["paint", "pintura"]):
-        abrir_app("paint")
-        return {"acao": "falar", "parametro": "", "resposta": "Abrindo Paint"}
+        return _abrir_e_avisar("paint", "Paint")
 
     # ── 10. OBSIDIAN ──────────────────────────────────────────────────
     if "obsidian" in comando_lower:
         if any(w in comando_lower for w in ["abrir", "iniciar", "entrar"]):
-            abrir_app("obsidian")
-            return {"acao": "falar", "parametro": "", "resposta": "Abrindo Obsidian"}
+            return _abrir_e_avisar("obsidian", "Obsidian")
         if any(w in comando_lower for w in ["nova nota", "criar nota", "criar"]):
             titulo = extrair_titulo_nota(comando)
             if titulo:
@@ -782,8 +780,7 @@ def processar_comando(comando):
                     abrir_app("obsidian")
                     return {"acao": "falar", "parametro": "", "resposta": f"Nota '{titulo}' criada!"}
                 return {"acao": "falar", "parametro": "", "resposta": msg}
-            abrir_app("obsidian")
-            return {"acao": "falar", "parametro": "", "resposta": "Abrindo Obsidian para criar nova nota"}
+            return _abrir_e_avisar("obsidian", "Obsidian para criar nova nota")
         if any(w in comando_lower for w in ["buscar", "procurar", "achar", "abrir nota"]):
             termo = extrair_termo_busca(comando)
             if termo:
@@ -791,8 +788,7 @@ def processar_comando(comando):
                 qtd = len(resultados)
                 msg = f"Encontradas {qtd} nota(s) sobre '{termo}'" if qtd else f"Nenhuma nota encontrada sobre '{termo}'"
                 return {"acao": "falar", "parametro": "", "resposta": msg}
-        abrir_app("obsidian")
-        return {"acao": "falar", "parametro": "", "resposta": "Abrindo Obsidian"}
+        return _abrir_e_avisar("obsidian", "Obsidian")
 
     # ── 11. COMANDOS DE SISTEMA ──────────────────────────────────────
 
@@ -1008,6 +1004,12 @@ def processar_comando(comando):
     if any(g in comando_lower for g in _GATILHOS_WA_ABRIR):
         r = controlar_whatsapp("abrir")
         return {"acao": "falar", "parametro": "", "resposta": r["mensagem"]}
+
+    # ── QUALQUER OUTRO APLICATIVO ─────────────────────────────────────
+    # Se não achar, a IA ainda pode reconhecer um site ou um nome mal transcrito
+    app = extrair_app(comando_lower)
+    if app and abrir_app(app):
+        return {"acao": "falar", "parametro": "", "resposta": f"Abrindo {app}"}
 
     # Nenhum comando rápido detectado → vai para a IA
     return None
