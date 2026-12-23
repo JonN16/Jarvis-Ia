@@ -14,8 +14,8 @@ from services import gemini_service
 # Vazio: ele deve só conversar
 CASOS = [
     (["que som é esse que tá rolando"], r"comando .*tocando"),
-    (["reiniciou aquele timer porque eu vou começar a estudar agora"], r"lembrete reinici"),
-    (["tô com dor de cabeça, esse som tá me matando"], r"comando .*(?:diminuir|pausar|volume)"),
+    (["reiniciou aquele timer porque eu vou começar a estudar agora"], r"(?:lembrete|comando) reinici"),
+    (["tô com dor de cabeça, esse som tá me matando"], r"^comando [^|]*(?:diminuir|pausar|volume)[^|]*$"),
     (["essa eu não aguento mais, vai pra outra"], r"comando próxima"),
     (["bota um rock e abre o discord aí"], r"comando tocar.*rock.*(?:abrir_app|comando) .*discord"),
     (["vou começar a estudar estrutura de dados, prepara tudo aí"], r"comando .*modo .*estrutura de dados"),

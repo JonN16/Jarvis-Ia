@@ -297,3 +297,13 @@ def test_nenhum_navegador_aberto(ciclo, servicos, dizer):
 def test_continuacao_confirma_o_navegador_pelo_nome(ciclo, servicos, dizer):
     assert dizer("fecha o navegador", chamando=False) == "Posso fechar o opera?"
     servicos.encerrar_processo_janela.assert_not_called()
+
+
+def test_gemini_fora_do_ar_na_continuacao(ciclo, dizer):
+    fora = {**da_ia("ignorar", resposta="O Gemini está fora do ar."), "erro": True}
+    ciclo.pensar.return_value = fora
+    ciclo.main.transcrever.return_value = "e a de lá é maior"
+    ciclo.main.ciclo_de_comando(audio=b"fala")
+    ciclo.executar.assert_not_called()  # pode nem ser com ele
+    dizer("me conta uma curiosidade", da_ia(resposta="O polvo tem três corações."))
+    assert dizer("e a baleia", fora, chamando=False) == "O Gemini está fora do ar."

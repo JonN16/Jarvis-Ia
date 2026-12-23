@@ -95,6 +95,7 @@ EXEMPLOS (fala → acoes; resposta)
 - "qual que é o nome dessa música" → comando "o que está tocando no spotify"; ""
 - "reiniciou o timer de estudo porque eu vou começar agora" → lembrete "reinicia o timer"; "Bons estudos!"
 - "tô com dor de cabeça, esse som tá me matando" → comando "diminuir volume"; "Melhoras."
+  (uma ação resolve cada incômodo: não diminua e pause ao mesmo tempo)
 - "terminei por hoje, pode parar tudo" → comando "sair do modo estudo"; "Mandou bem."
 - "bota um rock e abre o discord aí" → comando "tocar rock", abrir_app "discord"; ""
 - "me avisa quando der a hora" → nenhuma; "Que horas?"
@@ -290,7 +291,8 @@ def _obter_cliente() -> genai.Client:
         _cliente = genai.Client(http_options=types.HttpOptions(
             timeout=20_000,  # milissegundos
             retry_options=types.HttpRetryOptions(
-                attempts=2, http_status_codes=[500, 502, 503, 504]),
+                # O 503 de "alta demanda" costuma passar em um instante
+                attempts=3, initial_delay=0.5, max_delay=2, http_status_codes=[500, 502, 503, 504]),
         ))
     return _cliente
 
@@ -314,7 +316,7 @@ def _explicar_erro(erro: Exception) -> str:
         if erro.code == 429:
             return "Atingi o limite de uso do Gemini. Espere um minuto. Se continuar, só amanhã."
         if erro.code >= 500:
-            return "O Gemini está fora do ar no momento. Tente de novo daqui a pouco."
+            return "O Gemini está sobrecarregado ou fora do ar. Tenta de novo daqui a pouquinho."
         return "O Gemini recusou o pedido. Veja o detalhe no log."
     if isinstance(erro, httpx2.TimeoutException):
         return "O Gemini demorou demais para responder. Tente de novo."
@@ -408,8 +410,8 @@ def pensar(comando: str, contexto_obsidian: str = None, continuacao: bool = Fals
                      if continuacao else _consultar_e_pesquisar(mensagens, SYSTEM_PROMPT, _FORMATO, comando))
     except Exception as e:
         aviso = _explicar_erro(e)
-        # Sem saber se era com ele, é melhor ficar quieto do que reclamar de um erro
-        return _ignorar() if continuacao else {**_falar(aviso), "erro": True}
+        # Sem saber se era com ele, quem decide se vale reclamar do erro é main.py
+        return {**_falar(aviso, _ignorar()["acoes"] if continuacao else None), "erro": True}
     if any(a["nome"] == "ignorar" for a in resultado["acoes"]):
         return _ignorar()
 

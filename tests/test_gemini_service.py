@@ -184,7 +184,22 @@ class TesteGemini(unittest.TestCase):
     def test_continuacao_nao_reclama_de_erro(self):
         self.status = 429
         self.corpo = {"error": {"code": 429, "message": "quota exceeded", "status": "X"}}
-        self.assertEqual(self.gemini.pensar("oi", continuacao=True), da_ia("ignorar"))
+        r = self.gemini.pensar("oi", continuacao=True)
+        self.assertEqual((r["acoes"], r["erro"]), (da_ia("ignorar")["acoes"], True))
+
+    def test_tenta_de_novo_quando_esta_sobrecarregado(self):
+        self.gemini._cliente = None
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "x"}), patch.object(self.gemini.genai, "Client") as cliente:
+            self.gemini._obter_cliente()
+        tentativas = cliente.call_args.kwargs["http_options"].retry_options
+        cheio = httpx2.Response(503, json={"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}})
+        certo = httpx2.Response(200, json=self.corpo)
+        respostas = [cheio, cheio, certo]
+        self.gemini._cliente = genai.Client(api_key="x", http_options=types.HttpOptions(
+            retry_options=tentativas,
+            httpx_client=httpx2.Client(transport=httpx2.MockTransport(lambda _: respostas.pop(0)))))
+        self.assertEqual(self.gemini.pensar("abrir steam"), RESPOSTA)
+        self.assertEqual(respostas, [])
 
     def test_erros_sao_explicados_em_voz_alta(self):
         for status, mensagem, trecho in [

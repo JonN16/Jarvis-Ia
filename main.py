@@ -669,6 +669,9 @@ def _obter_resultado(comando, anterior=None, em_duvida=False, para_a_ia=False):
     print("[Info] Consultando Gemini...")
     if em_duvida:
         pensado = pensar(comando, contexto_obsidian, continuacao=True)
+        # No meio de uma conversa, o silêncio pareceria que ele não ouviu
+        if pensado.get("erro") and anterior and anterior.pela_ia:
+            return {"acao": "falar", "parametro": "", "resposta": pensado["resposta"]}
         if any(a["nome"] == "ignorar" for a in pensado["acoes"]):
             return {"acao": "ignorar", "parametro": "", "resposta": ""}
     else:
