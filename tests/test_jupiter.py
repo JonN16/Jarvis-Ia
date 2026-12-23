@@ -233,6 +233,36 @@ class TestePrivacidade(unittest.TestCase):
         gemini.adicionar_ao_historico.assert_not_called()
         self.assertEqual(mocks["core.voice"].falar.call_args.args[0], "7,5 em Cálculo")
 
+    def test_pergunta_seguinte_nao_leva_as_notas(self):
+        """Nem para o Gemini, nem para o texto da pesquisa na internet"""
+        simulados = ["pyautogui", "keyboard", "config", "core.listener", "core.voice", "core.memory",
+                     "services.app_finder", "services.spotify_service", "services.obsidian_service",
+                     "services.system_service", "services.windows_service", "services.whatsapp_service"]
+        mocks = {nome: MagicMock(name=nome) for nome in simulados}
+        mocks["config"].ENVIAR_DADOS_PESSOAIS = True
+        mocks["services.obsidian_service"].buscar_aprendizado.return_value = []
+        with patch.dict(sys.modules, mocks):
+            for nome in ("core.brain", "core.actions", "main", "services.gemini_service"):
+                sys.modules.pop(nome, None)
+                self.addCleanup(sys.modules.pop, nome, None)
+            principal = importlib.import_module("main")
+            gemini = sys.modules["services.gemini_service"]
+            respostas = [{"acao": "pesquisar", "parametro": "cotação do dólar hoje", "resposta": ""},
+                         {"resposta": "Cinco reais."}]
+            with patch.object(principal, "responder_jupiter", return_value="7,5 em Cálculo"), \
+                    patch.object(gemini, "_consultar", side_effect=respostas) as consultar, \
+                    patch.object(gemini, "pesquisar", return_value="- Dólar a R$ 5") as pesquisar:
+                for frase in ("quais minhas notas", "quanto está o dólar"):
+                    principal.ouvir.return_value = frase
+                    principal.ciclo_de_comando()
+        pesquisar.assert_called_once_with("cotação do dólar hoje")
+        self.assertEqual(consultar.call_count, 2)
+        # Só as mensagens: as instruções citam "quais minhas notas" como exemplo de comando
+        enviado = str([chamada.args[0] for chamada in consultar.call_args_list])
+        self.assertIn("quanto está o dólar", enviado)
+        for dado in ("7,5", "Cálculo", "minhas notas"):
+            self.assertNotIn(dado, enviado)
+
 
 if __name__ == "__main__":
     unittest.main()
