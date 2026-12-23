@@ -1,6 +1,7 @@
 # O que os testes usam; rodam em qualquer sistema, sem o requirements.txt
 pytest>=8.0
 pytest-xdist
+numpy
 google-genai==3.12.0
 pillow>=10
 python-dotenv==1.0.0

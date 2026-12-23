@@ -25,6 +25,8 @@ class CapturaFala:
     PARA_COMECAR = 3      # blocos seguidos com voz; um estalo ou uma tosse dura menos
     PARA_TERMINAR = 11    # blocos seguidos sem voz
     MAXIMO = 375          # 30 segundos sem pausa são uma TV ou outra conversa
+    CHAMADA = 30          # "ei, jarvis" no começo da fala acaba antes disto
+    DEPOIS = 2            # a frase é percebida logo que acaba; mais voz que isto é um pedido
     COM_VOZ, SEM_VOZ = 0.5, 0.35
     # Bem mais baixo do que a fala é uma música ou TV ao fundo, mesmo que tenha voz
     FUNDO = 0.2
@@ -36,11 +38,23 @@ class CapturaFala:
         self._seguidos = 0
         self._fala: list[bytes] = []
         self._mais_alto = 0.0
+        self._chamada = 0     # tamanho da fala quando a frase de ativação foi percebida
         self.terminou = False
+        self.so_chamou = False
 
     @property
     def falando(self) -> bool:
         return bool(self._fala)
+
+    def chamou(self):
+        """
+        A frase de ativação foi percebida. No começo da fala, espera para saber se vem
+        um pedido junto; no meio de outra fala, como a da TV, vale na hora
+        """
+        if 0 < len(self._fala) <= self.CHAMADA and not self.terminou:
+            self._chamada = self._chamada or len(self._fala)
+        else:
+            self.so_chamou = True
 
     def receber(self, bloco: bytes, voz: float, volume: float = 1.0) -> bytes | None:
         """voz: chance, de 0 a 1, de haver alguém falando. Devolve a fala quando ela acaba"""
@@ -52,8 +66,11 @@ class CapturaFala:
             self._seguidos = self._seguidos + 1 if calou else 0
             if self._seguidos >= self.PARA_TERMINAR:
                 self.terminou = True
+                ate = len(self._fala) - self._seguidos
+                self.so_chamou = 0 < self._chamada and ate <= self._chamada + self.DEPOIS
                 return b"".join(self._fala)
             self.terminou = len(self._fala) >= self.MAXIMO
+            self.so_chamou = self.terminou and self._chamada > 0
             return None
 
         if self._recebidos <= self.IGNORAR:

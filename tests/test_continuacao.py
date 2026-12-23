@@ -57,6 +57,40 @@ def test_falatorio_sem_pausa_e_descartado():
     assert _capturar([0.9] * 1000)[0] is None
 
 
+def _chamar(vozes, bloco_da_frase):
+    """A frase de ativação é percebida neste bloco; devolve (só chamou, fala, blocos lidos)"""
+    captura = CapturaFala(4)
+    for n, voz in enumerate(vozes, 1):
+        fala = captura.receber(b"x", voz)
+        if n == bloco_da_frase:
+            captura.chamou()
+        if captura.terminou or captura.so_chamou:
+            return captura.so_chamou, fala, n
+
+
+def test_so_a_frase_de_ativacao_e_um_chamado():
+    assert _chamar([0.0] * 10 + [0.9] * 10 + [0.0] * 50, 20)[0]
+
+
+def test_pedido_junto_da_frase_de_ativacao_vem_inteiro():
+    """"Ei, jarvis, abre o Spotify": o "abre o Spotify" não se perde"""
+    so_chamou, fala, _ = _chamar([0.0] * 10 + [0.9] * 25 + [0.0] * 50, 20)
+    assert not so_chamou and len(fala) >= 25
+
+
+@pytest.mark.parametrize("vozes, bloco", [
+    ([0.0] * 100, 20),   # a voz não foi separada do silêncio
+    ([0.9] * 100, 60),   # chamou no meio da fala de uma TV
+])
+def test_chamado_sem_comeco_de_fala_vale_na_hora(vozes, bloco):
+    so_chamou, _, lidos = _chamar(vozes, bloco)
+    assert so_chamou and lidos == bloco
+
+
+def test_chamado_seguido_de_falatorio_sem_fim_nao_se_perde():
+    assert _chamar([0.9] * 1000, 20)[0]
+
+
 # ── É para o Jarvis? ─────────────────────────────────────────────────
 
 @pytest.mark.parametrize("fala", [

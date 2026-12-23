@@ -86,3 +86,15 @@ def test_quase_ativacao_vai_para_o_log_uma_vez(detector, capsys):
     _ouvir(detector, 40)
     assert capsys.readouterr().out.splitlines() == [
         "[Ativação] Quase: inglês 0.10, brasileiro 0.40, volume 900"]
+
+
+def test_a_memoria_comeca_com_silencio(detector):
+    """O chiado que o reset() deixa fazia o Jarvis ativar sozinho num quarto quieto"""
+    som = detector._modelo.preprocessor
+    silencio, espectro = np.zeros((41, 96)), np.zeros((97, 32))
+    detector._silencio = silencio, espectro
+    detector._modelo.reset.side_effect = lambda: setattr(som, "feature_buffer", np.ones((41, 96)))
+    detector._limpar()
+    assert (som.feature_buffer == 0).all()
+    som.feature_buffer[:] = 5
+    assert (silencio == 0).all(), "o som novo não pode mudar o silêncio guardado"

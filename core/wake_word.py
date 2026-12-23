@@ -33,6 +33,7 @@ class DetectorWakeWord:
         download_models([nome])
         self._modelo = Model(wakeword_models=[nome], inference_framework="onnx")
         self._sotaque = ModeloSotaque()
+        self._silencio = self._ouvir_silencio()
         self._limpar()
         # Baixado junto com o modelo da frase; diz se há alguém falando
         self._voz = VAD()
@@ -54,9 +55,21 @@ class DetectorWakeWord:
         self._anotar_quase(ingles, brasileiro)
         return False
 
+    def _ouvir_silencio(self):
+        """O que o openWakeWord guarda depois de 2,4 segundos de um quarto quieto"""
+        ruido = np.random.default_rng(0).normal(0, 10, (30, AMOSTRAS)).astype(np.int16)
+        for bloco in ruido:
+            self._modelo.predict(bloco)
+        som = self._modelo.preprocessor
+        return som.feature_buffer.copy(), som.melspectrogram_buffer.copy()
+
     def _limpar(self):
         """Esquece o som anterior; o microfone vai abrir de novo"""
         self._modelo.reset()
+        # O reset() deixa um chiado alto na memória; a passagem dele para um quarto quieto
+        # às vezes parecia a frase, e o Jarvis ativava sozinho
+        som = self._modelo.preprocessor
+        som.feature_buffer, som.melspectrogram_buffer = (parte.copy() for parte in self._silencio)
         self._sotaque.reiniciar()
         self._blocos = 0
         self._volume = 0
@@ -87,22 +100,28 @@ class DetectorWakeWord:
     def ouvir_fala(self, segundos, interromper):
         """
         Espera por até estes segundos alguém falar, sem a frase de ativação.
-        Devolve o áudio da fala (int16, 16 kHz, mono), CHAMOU se a pessoa disse a
-        frase de ativação, ou None se ninguém falou.
+        Devolve o áudio da fala (int16, 16 kHz, mono), CHAMOU se a pessoa só disse a
+        frase de ativação, ou None se ninguém falou. Se ela emendou o pedido ("ei,
+        jarvis, abre o Spotify"), o áudio vem inteiro.
         """
         self._limpar()
         self._voz.reset_states()
         captura = CapturaFala(segundos)
+        chamou = False
         inicio = time.monotonic()
         with _microfone() as ler:
             while not captura.terminou and not interromper():
                 dados = ler()
                 bloco = np.frombuffer(dados, dtype=np.int16)
-                if self.detectar(bloco):
-                    return CHAMOU
+                percebeu = not chamou and self.detectar(bloco)
                 fala = captura.receber(
                     dados, float(self._voz.predict(bloco, frame_size=640)),
                     float(np.sqrt(np.mean(bloco.astype(np.float32) ** 2))))
+                if percebeu:
+                    chamou = True
+                    captura.chamou()
+                if captura.so_chamou:
+                    return CHAMOU
                 if fala:
                     return fala
         print(f"[Continuação] Escutei por {time.monotonic() - inicio:.1f} s e "
