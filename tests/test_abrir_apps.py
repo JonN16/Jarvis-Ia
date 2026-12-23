@@ -20,6 +20,7 @@ _SIMULADOS = [
     "services.app_finder", "services.spotify_service", "services.obsidian_service",
     "services.system_service", "services.windows_service",
     "services.whatsapp_service", "services.gemini_service",
+    "services.lembretes_service", "services.tempo_service", "services.noticias_service",
 ]
 
 
@@ -104,10 +105,9 @@ class TesteCiclo(unittest.TestCase):
         self.main = importlib.import_module("main")
         self.brain = sys.modules["core.brain"]
         self.actions = sys.modules["core.actions"]
-        for modulo in (self.brain, self.actions):
-            p = patch.object(modulo, "webbrowser")
-            p.start()
-            self.addCleanup(p.stop)
+        p = patch("webbrowser.open")
+        self.abrir_site = p.start()
+        self.addCleanup(p.stop)
 
         self.abrir_app = self.mocks["services.app_finder"].abrir_app
         self.pensar = self.mocks["services.gemini_service"].pensar
@@ -166,7 +166,7 @@ class TesteCiclo(unittest.TestCase):
 
     def test_sites_pela_ia(self):
         self.abrir_app.return_value = False
-        abrir = self.actions.webbrowser.open
+        abrir = self.abrir_site
         self._ia("abrir_site", "youtube.com", "Abrindo o YouTube.")
         self.assertEqual(self._dizer("abre o youtube"), ["Abrindo o YouTube."])
         abrir.assert_called_once_with("https://youtube.com")
@@ -184,6 +184,9 @@ class TesteCiclo(unittest.TestCase):
         self.abrir_app.return_value = False
         self.mocks["services.windows_service"].encerrar_processo_janela.return_value = (True, "ok")
         self.mocks["services.obsidian_service"].criar_nota.return_value = (True, "ok")
+        self.mocks["services.system_service"].controlar_sistema.return_value = {"mensagem": "ok"}
+        for servico, funcao in [("lembretes", "listar"), ("tempo", "prever"), ("noticias", "manchetes")]:
+            getattr(self.mocks[f"services.{servico}_service"], funcao).return_value = "ok"
         for _, frases in COMANDOS:
             for frase in frases:
                 with self.subTest(frase=frase):

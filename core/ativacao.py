@@ -48,6 +48,10 @@ class Ativador:
                 self._interrompeu = True
             self._pedido.set()
 
+    def em_comando(self) -> bool:
+        """True enquanto ouve ou executa um comando"""
+        return self._em_comando.is_set()
+
     def pausar(self):
         """
         Botão Parar: se o Jarvis está falando, só o cala. Senão, fecha o
