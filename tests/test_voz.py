@@ -95,9 +95,9 @@ class TesteVoz(unittest.TestCase):
         edge.Communicate.assert_called_once()
 
     def test_baixa_a_voz_uma_vez_e_fala_com_a_do_windows_enquanto_isso(self):
-        liberar = threading.Event()
+        comecou, liberar = threading.Event(), threading.Event()
         baixador = MagicMock()
-        baixador.download_voice.side_effect = lambda *_: liberar.wait(5)
+        baixador.download_voice.side_effect = lambda *_: comecou.set() or liberar.wait(5)
         self.addCleanup(liberar.set)
         with tempfile.TemporaryDirectory() as pasta, \
              patch.object(self.voz, "PASTA_VOZES", Path(pasta)), \
@@ -105,8 +105,14 @@ class TesteVoz(unittest.TestCase):
             self.voz.falar("um", aguardar=True)
             self.voz.falar("dois", aguardar=True)
             self.assertEqual(self.windows, ["um", "dois"])
+            # O download roda em outra thread, que pode demorar a começar
+            self.assertTrue(comecou.wait(5))
             baixador.download_voice.assert_called_once_with("pt_BR-faber-medium", Path(pasta))
             liberar.set()
+            limite = time.time() + 5
+            while self.voz._baixando and time.time() < limite:
+                time.sleep(0.005)
+            self.assertFalse(self.voz._baixando)
 
     def test_erro_em_uma_fala_nao_derruba_a_voz(self):
         def falhar(texto, cancelada):
