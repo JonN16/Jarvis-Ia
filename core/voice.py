@@ -71,6 +71,12 @@ def parar() -> bool:
     return bool(interrompidas)
 
 
+def falando() -> bool:
+    """True enquanto houver algo sendo falado ou na fila"""
+    with _mudou:
+        return any(not f.cancelada.is_set() for f in _falas)
+
+
 def _rodar():
     while True:
         with _mudou:

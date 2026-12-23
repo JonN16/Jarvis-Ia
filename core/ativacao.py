@@ -1,11 +1,15 @@
 """
 Decide quando o Jarvis começa a ouvir um comando: pela frase de ativação, pela
 tecla F9 ou pelo botão Iniciar. Só um comando roda por vez.
+
+Depois de uma resposta, ele também ouve por alguns segundos sem nada disso.
 """
 
 import threading
 import time
 from enum import Enum, auto
+
+from core.continuacao import CHAMOU
 
 
 class Estado(Enum):
@@ -18,33 +22,42 @@ class Estado(Enum):
 
 
 class Ativador:
-    def __init__(self, ciclo, encerrar, criar_detector, ao_mudar_status, calar=lambda: False):
+    def __init__(self, ciclo, encerrar, criar_detector, ao_mudar_status, calar=lambda: False,
+                 falando=lambda: False, segundos_continuar=0):
         """
         ciclo: função que ouve e executa um comando; recebe True se o usuário
-               interrompeu a fala do Jarvis para isso
+               interrompeu a fala do Jarvis para isso, e o áudio se ele já falou.
+               Devolve True se a conversa pode continuar
         encerrar: threading.Event que termina o programa
         criar_detector: função que devolve o detector da frase de ativação
         ao_mudar_status: função que recebe o texto de status e o Estado
                          (None quando o estado não muda)
         calar: função que interrompe a fala do Jarvis e diz se ele estava falando
+        falando: função que diz se o Jarvis está falando
+        segundos_continuar: quanto tempo ouve depois de uma resposta (0 desliga)
         """
         self._ciclo = ciclo
         self._encerrar = encerrar
         self._criar_detector = criar_detector
         self._ao_mudar_status = ao_mudar_status
         self._calar = calar
+        self._falando = falando
+        self._segundos_continuar = segundos_continuar
         self._interrompeu = False
+        self._conversando = False
         self._detector = None
         self._pedido = threading.Event()
         self._pausado = threading.Event()
         self._em_comando = threading.Event()
+        # Ligado enquanto espera a pessoa continuar a conversa
+        self._continuando = threading.Event()
 
     def pedir_comando(self):
         """F9 ou botão Iniciar: cala o Jarvis, ouve um comando e desfaz a pausa"""
         calou = self._calar()
         self._pausado.clear()
         # Um pedido feito durante um comando é ignorado
-        if not self._em_comando.is_set():
+        if self._continuando.is_set() or not self._em_comando.is_set():
             if calou:
                 self._interrompeu = True
             self._pedido.set()
@@ -63,10 +76,11 @@ class Ativador:
         Botão Parar: se o Jarvis está falando, só o cala. Senão, fecha o
         microfone até o próximo F9 ou Iniciar
         """
+        self._conversando = False
         if self._calar():
             return
         self._pausado.set()
-        if self._em_comando.is_set():
+        if self._em_comando.is_set() and not self._continuando.is_set():
             self._ao_mudar_status("Parando depois deste comando...", None)
 
     def rodar(self):
@@ -78,20 +92,60 @@ class Ativador:
             print(f"[Ativação] Ativação por voz indisponível, use F9: {e}")
 
         while not self._encerrar.is_set():
-            self._ao_mudar_status(*self._status_de_espera())
-            if not self._esperar_ativacao():
-                continue
+            fala = self._ouvir_continuacao() if self._conversando else None
+            self._conversando = False
+            if fala is None and not self._pedido.is_set():
+                self._ao_mudar_status(*self._status_de_espera())
+                if not self._esperar_ativacao():
+                    continue
             self._em_comando.set()
             self._pedido.clear()
             # O F9 já calou o Jarvis; a frase de ativação cala aqui
             interrompeu = self._calar() or self._interrompeu
             self._interrompeu = False
             try:
-                self._ciclo(interrompeu)
+                continuar = self._ciclo(interrompeu) if fala is None else self._ciclo(False, fala)
+                self._conversando = bool(continuar and self._detector and self._segundos_continuar)
             except Exception as e:
                 print(f"[Erro] Falha ao processar o comando: {e}")
             finally:
                 self._em_comando.clear()
+
+    def _ouvir_continuacao(self) -> bytes | None:
+        """
+        Espera o Jarvis terminar de falar e dá um tempo para a pessoa continuar.
+        Devolve o áudio dela, ou None. "Hey jarvis" e F9 viram um pedido normal.
+        """
+        self._ao_mudar_status(*self._status_de_espera())
+        try:
+            while True:
+                # Enquanto ele fala, só a frase de ativação e o F9 valem
+                if self._detector.esperar(lambda: self._deve_interromper() or not self._falando()):
+                    self._pedido.set()
+                if self._deve_interromper() or not self._conversando:
+                    return None
+                # Em comando, os lembretes esperam em vez de falar no microfone aberto
+                self._continuando.set()
+                self._em_comando.set()
+                if not self._falando():
+                    break
+                self._em_comando.clear()
+                self._continuando.clear()
+
+            self._ao_mudar_status("Pode continuar, estou ouvindo...", Estado.OUVINDO)
+            fala = self._detector.ouvir_fala(
+                self._segundos_continuar,
+                lambda: self._deve_interromper() or not self._conversando)
+            if fala is CHAMOU:
+                self._pedido.set()
+                return None
+            return fala
+        except Exception as e:
+            print(f"[Ativação] Não consegui continuar ouvindo: {e}")
+            return None
+        finally:
+            self._em_comando.clear()
+            self._continuando.clear()
 
     def _status_de_espera(self):
         if self._pausado.is_set():

@@ -42,6 +42,14 @@ python main.py
    - "bom dia" - Hora, tempo, lembretes de hoje e notícias
    - "encerrar" - Desliga o assistente
 
+Depois de responder, ele ouve por mais 6 segundos: é só continuar falando, sem repetir "hey jarvis". Se você não disser nada, ele volta a esperar, sem reclamar. "Obrigado" ou "era só isso" também encerram. Como ninguém o chamou, nesse tempo ele:
+
+- não ouve se o computador estiver tocando música ou vídeo; nesse caso, use "hey jarvis" ou F9
+- ignora o que não parece ser com ele
+- pergunta antes de mandar mensagem, fechar programas ou desligar o computador. Para pular a pergunta, diga "jarvis" no começo
+
+O tempo fica em `SEGUNDOS_CONTINUAR`, em `config.py`; com 0, ele só ouve quando chamado.
+
 Para interromper a fala do Jarvis, diga "hey jarvis" ou aperte F9: ele se cala e já ouve o próximo comando, sem perguntar nada. Se só quiser silêncio, diga "para" ou não diga nada. Com o som alto, o F9 é mais garantido.
 
 Se o Jarvis estiver falando, o botão **Parar** só o cala. Senão, ele fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Para sair, diga "encerrar", aperte ESC ou feche a janela.
@@ -50,7 +58,7 @@ Os avisos só tocam com o Jarvis aberto e o computador ligado. Se a hora passar 
 
 ## Privacidade
 
-Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita.
+Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita. O mesmo vale para o que for dito nos segundos em que ele espera você continuar, mesmo que não seja com ele; se não parecer um comando, o texto também vai para o Gemini, que decide se deve ignorar.
 
 Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, junto com as últimas perguntas e respostas da conversa. No uso gratuito, o Google usa esse conteúdo para melhorar os produtos dele, e revisores humanos podem ler. Não diga senhas nem dados pessoais nessas conversas.
 
