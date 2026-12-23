@@ -10,7 +10,7 @@ Rodar na raiz do projeto: python -m unittest discover -s tests -t .
 import importlib
 import sys
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 _SIMULADOS = [
     "pyautogui", "keyboard",
@@ -206,12 +206,22 @@ class ConfirmaAConversa(BaseJarvis):
         self.whatsapp.return_value = {"sucesso": True, "mensagem": "ok"}
 
     def test_sim_envia_para_a_conversa_achada(self):
-        self.falar_para_jarvis("sim")
-        self.assert_so_enviou("João Pedro", "vou dormir")
+        for fala in ["sim", "é", "é ela mesmo", "Isso, pode mandar.", "sim, é essa"]:
+            with self.subTest(fala=fala):
+                self.setUp()
+                self.falar_para_jarvis(fala)
+                self.assertEqual(self.whatsapp.call_args_list, [
+                    call("lembrar_conversa", contato="João", conversa="João Pedro"),
+                    call("enviar", contato="João", mensagem="vou dormir")])
+                self.assert_nenhuma_outra_acao()
 
     def test_nao_desiste(self):
-        self.falar_para_jarvis("não")
-        self.whatsapp.assert_not_called()
+        for fala in ["não", "não é ela", "é outra pessoa"]:
+            with self.subTest(fala=fala):
+                self.setUp()
+                self.main.pensar.return_value = {"acao": "falar", "parametro": "", "resposta": "ok"}
+                self.falar_para_jarvis(fala)
+                self.whatsapp.assert_not_called()
         self.assertIsNone(self.main._estado_pendente)
 
     def test_outro_pedido_nao_envia(self):
