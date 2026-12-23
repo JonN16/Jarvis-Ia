@@ -40,8 +40,8 @@ COMANDOS = [
      ["obsidian criar nota compras", "obsidian buscar receitas"]),
     ("lembrar do último comando e fazer de novo",
      ["você não fez o último comando que eu pedi", "tenta de novo", "qual foi o último comando"]),
-    ("voltar a uma música pedida antes e corrigir um pedido que saiu errado",
-     ["volta para a música que eu pedi", "não foi essa música que eu pedi",
+    ("voltar a uma música ou playlist pedida antes e corrigir um pedido que saiu errado",
+     ["volta para a música que eu pedi", "volta para a playlist anterior", "não foi essa música que eu pedi",
       "não foi isso que eu pedi", "quais músicas eu pedi"]),
     ("encerrar o Jarvis", ["encerrar"]),
 ]

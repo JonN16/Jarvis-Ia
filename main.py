@@ -12,8 +12,8 @@ from core.brain import (
 from core.informacoes import interpretar_tempo, limpar_cidade
 from core.lembretes import completar_hora
 from core.ultimo_comando import (
-    DEPENDEM_DO_ANTERIOR, SOBRE_ANTERIORES, Registro, achar_musica, descrever, e_arriscado,
-    eh_sim, interpretar, listar
+    DEPENDEM_DO_ANTERIOR, SOBRE_ANTERIORES, Registro, achar_tocado, descrever, e_arriscado,
+    eh_sim, interpretar, listar, playlist_nova, tipo_citado
 )
 from core.comandos import avisar_nao_encontrado, extrair_app
 from services.gemini_service import (
@@ -193,6 +193,7 @@ def _registrar(resultado):
         ultimo.resposta = resultado.get("resposta", "")
         ultimo.envio = resultado.get("envio") or ultimo.envio
         ultimo.musica = resultado.get("musica") or ultimo.musica
+        ultimo.playlist = resultado.get("playlist") or ultimo.playlist
 
 
 def _aguardar_proxima_fala(comando, resultado):
@@ -214,34 +215,40 @@ def _so_falar(resposta):
     return {"acao": "falar", "parametro": "", "resposta": resposta, "manter_registro": True}
 
 
-def _tratar_anteriores(acao):
+def _tratar_anteriores(acao, fala):
     """Responde a uma fala sobre pedidos anteriores"""
     ultimo = _ultimo()
     if acao == "ultimos_comandos":
         return _so_falar(listar(_registros))
     if acao == "musicas_pedidas":
-        return _so_falar(listar(_registros, so_musicas=True))
+        return _so_falar(listar(_registros, tipo_citado(fala)))
     if acao == "musica_pedida":
-        return _voltar_a_musica()
+        return _voltar_a_tocar(fala)
     if ultimo is None or acao == "ultimo_comando":
         return _so_falar(descrever(ultimo))
     if acao == "refazer":
         return _refazer()
 
     # Saiu errado: fazer a mesma coisa de novo daria no mesmo erro
-    if ultimo.retomada or (acao == "musica_errada" and not ultimo.musica):
-        return _voltar_a_musica()
+    if ultimo.retomada or (acao == "musica_errada" and not (ultimo.musica or ultimo.playlist)):
+        return _voltar_a_tocar(fala)
     dica = ("Diga o nome da música junto com o do artista." if ultimo.musica
+            else "Diga o nome completo da playlist." if ultimo.playlist
             else "Diga de novo com outras palavras.")
     return _so_falar(f"Desculpe. {descrever(ultimo)} {dica}")
 
 
-def _voltar_a_musica():
-    """Toca de novo a última música pedida pelo nome, ou a anterior se já tentou essa"""
-    pedido = achar_musica(_registros)
+def _voltar_a_tocar(fala):
+    """Toca de novo uma música ou playlist que o usuário já pediu"""
+    nova = playlist_nova(_registros, fala)
+    if nova:
+        _registros.append(Registro(f"tocar playlist {nova}"))
+        return _refazer_agora(anunciar=False)
+    pedido = achar_tocado(_registros, fala)
     if pedido is None:
-        return _so_falar("Não me lembro de outra música que você pediu. Diga o nome dela.")
-    _registros.append(Registro(pedido.comando, musica=pedido.musica, retomada=True))
+        o_que = "playlist" if tipo_citado(fala) == "playlist" else "música"
+        return _so_falar(f"Não me lembro de outra {o_que} que você pediu. Diga o nome dela.")
+    _registros.append(Registro(pedido.comando, musica=pedido.musica, playlist=pedido.playlist, retomada=True))
     return _refazer_agora()
 
 
@@ -255,9 +262,10 @@ def _refazer():
     return _refazer_agora()
 
 
-def _refazer_agora():
+def _refazer_agora(anunciar=True):
     ultimo = _ultimo()
-    falar(f"Vou fazer de novo: {ultimo.comando}")
+    if anunciar:
+        falar(f"Vou fazer de novo: {ultimo.comando}")
     ultimo.resposta = None
     if ultimo.envio:
         return enviar_whatsapp(*ultimo.envio)
@@ -413,7 +421,7 @@ def ciclo_de_comando(interrompeu=False):
 
     if resultado["acao"] in SOBRE_ANTERIORES:
         _registros.pop()  # a fala é sobre outro pedido, não é um pedido
-        resultado = _tratar_anteriores(resultado["acao"])
+        resultado = _tratar_anteriores(resultado["acao"], comando)
 
     _entregar(comando, resultado)
 

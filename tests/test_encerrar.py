@@ -87,9 +87,13 @@ class TesteEncerrar(unittest.TestCase):
         t = threading.Thread(target=self.main.main, daemon=True)
         t.start()
         limite = time.time() + 5
-        while "esc" not in self.teclas and time.time() < limite:
+        # Espera o primeiro "Aperte F9": _dizer o confundiria com o do fim do comando
+        while time.time() < limite:
+            if "esc" in self.teclas and any("Aperte F9" in s for s in self.main._janela.status):
+                break
             time.sleep(0.01)
-        self.assertIn("esc", self.teclas)
+        else:
+            self.fail("o Jarvis não ficou pronto")
         return t
 
     def _dizer(self, frase):

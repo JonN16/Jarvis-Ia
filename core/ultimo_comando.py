@@ -4,6 +4,7 @@ refazer. Fica só na memória do programa e não é enviada ao Gemini.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 
@@ -17,8 +18,14 @@ class Registro:
     pela_ia: bool = False
     # Nome da música, quando o pedido foi para tocar uma
     musica: str | None = None
-    # True quando ele voltou a uma música pedida antes ("a música que eu pedi")
+    # Nome da playlist, quando o pedido foi para tocar uma
+    playlist: str | None = None
+    # True quando ele voltou a uma música ou playlist pedida antes
     retomada: bool = False
+
+    def nome(self, tipo: str) -> str | None:
+        """Nome do que tocou, se for do tipo "musica" ou "playlist\""""
+        return self.playlist if tipo == "playlist" else self.musica
 
 
 # ------------------------------------------------------------------
@@ -89,15 +96,28 @@ _NO_SPOTIFY = r"(?: (?:no|do) spotify)?"
 
 _RE_MUSICA_PEDIDA = re.compile(
     rf"{_PODE}(?:(?:eu )?(?:quero|queria) )?(?:{_TOCAR}|{_REFAZER})?(?: de novo)? ?{_MUSICA_PEDIDA}{_NO_SPOTIFY}(?: {_DE_NOVO})?")
+# "volta para a playlist mix amor"
+_VOLTA_PARA_PLAYLIST_NOME = (rf"{_PODE}(?:voltar|volta|volte|retornar|retorna) (?:(?:para|pra|à|a) )*(?:minha )?"
+                             r"playlist (?!anterior\b|passada\b|que\b|de antes\b)(?P<nome>.+?)(?: (?:no|do) spotify)?")
+# O pedido de playlist costuma vir no meio de uma reclamação comprida ("eu falei para
+# você voltar para playlist anterior que tinha colocado"), então vale em qualquer
+# ponto da fala, desde que haja um verbo de tocar e uma referência ao passado
+_RE_PLAYLIST_PEDIDA = re.compile(
+    rf"(?!(?:qual|quais|que|lembr\w*|anot\w*|guard\w*|não (?:foi|era|é))\b)"
+    rf"(?:.*\b{_TOCAR}\b.*\b)?(?:(?:a|à|aquela|minha) )?(?:última )?playlist "
+    rf"(?:anterior|passada|de antes|que (?:(?:eu|você|vc|a gente) )?(?:(?:já|te|lhe|tinha|havia|estava|tava|foi) )*"
+    rf"(?:pedi|pediu|pedido|mandei|falei|coloquei|colocou|coloca|colocado|colocada|botou|tocou|tocava|tocando))\b.*"
+    rf"|{_VOLTA_PARA_PLAYLIST_NOME}"
+)
 _RE_LISTA_MUSICAS = re.compile(
-    rf"(?:quais|que) (?:foram |são )?(?:as )?(?:últimas )?músicas (?:que )?{_PEDI_TOCAR}"
-    rf"|qual (?:foi |era |é )?(?:a )?(?:última )?música (?:que )?{_PEDI_TOCAR}")
+    rf"(?:quais|que) (?:foram |são )?(?:as )?(?:últimas )?(?:músicas|playlists) (?:que )?{_PEDI_TOCAR}"
+    rf"|qual (?:foi |era |é )?(?:a )?(?:última )?(?:música|playlist) (?:que )?{_PEDI_TOCAR}")
 
 # Saiu errado: repetir a mesma coisa daria no mesmo erro
 _RE_MUSICA_ERRADA = re.compile(
-    rf"(?:não|nao) (?:foi|era|é) (?:(?:essa|esta|a) (?:música|musica|canção)|essa|esta)(?: (?:aí|não))?(?: que {_PEDI_TOCAR})?"
-    rf"|(?:essa|esta)(?: (?:música|musica))? (?:não|nao) (?:foi|era|é) (?:{_MUSICA_PEDIDA}|a música certa|a certa)"
-    rf"|(?:{_VOCE}?(?:tocou|colocou|botou) )?(?:(?:a|essa) )?(?:música|musica)(?: (?:está|tá))? errada"
+    rf"(?:não|nao) (?:foi|era|é) (?:(?:essa|esta|a) (?:música|musica|canção|playlist)|essa|esta)(?: (?:aí|não))?(?: que {_PEDI_TOCAR})?"
+    rf"|(?:essa|esta)(?: (?:música|musica|playlist))? (?:não|nao) (?:foi|era|é) (?:{_MUSICA_PEDIDA}|a playlist que {_PEDI_TOCAR}|a música certa|a certa)"
+    rf"|(?:{_VOCE}?(?:tocou|colocou|botou) )?(?:(?:a|essa) )?(?:música|musica|playlist)(?: (?:está|tá))? errada"
 )
 _RE_PEDIDO_ERRADO = re.compile(
     rf"(?:não|nao) (?:foi|era|é) (?:(?:isso|esse|o)(?: {_COISA})?)(?: (?:aí|não))?(?: que {_PEDI}{_QUANDO})?"
@@ -113,6 +133,7 @@ _INTENCOES = [
     (_RE_MUSICA_ERRADA, "musica_errada"),
     (_RE_PEDIDO_ERRADO, "pedido_errado"),
     (_RE_MUSICA_PEDIDA, "musica_pedida"),
+    (_RE_PLAYLIST_PEDIDA, "musica_pedida"),
     (_RE_NAO_DEU_CERTO, "nao_deu_certo"),
 ]
 # Falam de pedidos anteriores em vez de serem um pedido novo
@@ -160,26 +181,63 @@ def descrever(registro: Registro | None) -> str:
     return f"Você pediu: {registro.comando}. E eu respondi: {registro.resposta.rstrip('.')}."
 
 
-def listar(registros, so_musicas=False) -> str:
-    """Conta os últimos pedidos, do mais recente para o mais antigo"""
-    pedidos = [r.musica if so_musicas else r.comando for r in reversed(registros)
-               if r.musica or not so_musicas]
-    pedidos = list(dict.fromkeys(pedidos))[:5]
+def listar(registros, tipo: str | None = None) -> str:
+    """Conta os últimos pedidos, ou só as músicas ou playlists, do mais recente ao mais antigo"""
+    pedidos = [r.nome(tipo) if tipo else r.comando for r in reversed(registros)]
+    pedidos = [p for p in dict.fromkeys(pedidos) if p][:5]
     if not pedidos:
         return "Você ainda não pediu nada disso desde que fui ligado."
-    if so_musicas:
-        return f"As músicas que você pediu, da mais recente para a mais antiga: {'; '.join(pedidos)}."
+    if tipo:
+        o_que = "playlists" if tipo == "playlist" else "músicas"
+        return f"As {o_que} que você pediu, da mais recente para a mais antiga: {'; '.join(pedidos)}."
     return f"Seus últimos pedidos, do mais recente para o mais antigo: {'; '.join(pedidos)}."
 
 
-def achar_musica(registros) -> Registro | None:
+def _normalizar(texto: str) -> str:
+    sem_acento = "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^\w\s]", " ", sem_acento).split())
+
+
+def tipo_citado(fala: str) -> str | None:
     """
-    Pedido de música mais recente. Se as últimas ações já foram tentativas de
-    voltar a uma música, pula as que foram tentadas.
+    "playlist", "musica" ou None. Vale a última citada: em "não falei para voltar
+    a música, falei para voltar a playlist", o pedido vem depois da reclamação.
     """
+    citados = re.findall(r"\b(playlist|m[úu]sica)s?\b", fala.lower())
+    if not citados:
+        return None
+    return "playlist" if citados[-1] == "playlist" else "musica"
+
+
+def achar_tocado(registros, fala: str) -> Registro | None:
+    """
+    A música ou playlist a que a fala quer voltar: a citada pelo nome ou, sem
+    nome, a mais recente, pulando as que ele acabou de tentar.
+    """
+    tocados = [r for r in reversed(registros) if r.musica or r.playlist]
+    if not tocados:
+        return None
+    dita = f" {_normalizar(fala)} "
+    tipo = tipo_citado(fala)
+    for r in tocados:
+        # Na dúvida entre uma música e uma playlist de mesmo nome, vale a mais recente
+        if any(nome and f" {_normalizar(nome)} " in dita for nome in (r.musica, r.playlist)):
+            return r
+
+    tipo = tipo or ("playlist" if tocados[0].playlist else "musica")
     tentadas = set()
     for r in reversed(registros):
         if not r.retomada:
             break
-        tentadas.add(r.musica)
-    return next((r for r in reversed(registros) if r.musica and r.musica not in tentadas), None)
+        tentadas.add(r.nome(tipo))
+    if "anterior" in dita:
+        # A anterior não é a que está tocando agora
+        tentadas.add(tocados[0].nome(tipo))
+    return next((r for r in tocados if r.nome(tipo) and r.nome(tipo) not in tentadas), None)
+
+
+def playlist_nova(registros, fala: str) -> str | None:
+    """O nome em "volta para a playlist X", se X ainda não foi pedida"""
+    m = re.fullmatch(_VOLTA_PARA_PLAYLIST_NOME, fala.lower().strip(" .,!?"))
+    pedidas = {_normalizar(r.playlist) for r in registros if r.playlist}
+    return m["nome"] if m and _normalizar(m["nome"]) not in pedidas else None
