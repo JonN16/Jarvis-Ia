@@ -20,14 +20,14 @@ def test_contexto_do_obsidian_enviado_para_a_ia(servicos):
     servicos.buscar_aprendizado.side_effect = (
         lambda tipo=None, termo=None: ["eu gosto de pizza"] if termo == "pizza" else [])
 
-    contexto = servicos.brain.obter_contexto_obsidian("qual pizza devo pedir")
+    contexto = servicos.contexto("qual pizza devo pedir")
 
     # A mesma informação não se repete, mesmo achada em mais de uma busca
     assert contexto.count("eu gosto de pizza") == 1
 
 
 def test_sem_nada_aprendido_nao_ha_contexto(servicos):
-    assert servicos.brain.obter_contexto_obsidian("qual pizza devo pedir") is None
+    assert servicos.contexto("qual pizza devo pedir") is None
 
 
 # ── main.py encaminha ────────────────────────────────────────────────

@@ -105,10 +105,9 @@ class TesteCiclo(unittest.TestCase):
         self.main = importlib.import_module("main")
         self.brain = sys.modules["core.brain"]
         self.actions = sys.modules["core.actions"]
-        for modulo in (self.brain, self.actions):
-            p = patch.object(modulo, "webbrowser")
-            p.start()
-            self.addCleanup(p.stop)
+        p = patch("webbrowser.open")
+        self.abrir_site = p.start()
+        self.addCleanup(p.stop)
 
         self.abrir_app = self.mocks["services.app_finder"].abrir_app
         self.pensar = self.mocks["services.gemini_service"].pensar
@@ -167,7 +166,7 @@ class TesteCiclo(unittest.TestCase):
 
     def test_sites_pela_ia(self):
         self.abrir_app.return_value = False
-        abrir = self.actions.webbrowser.open
+        abrir = self.abrir_site
         self._ia("abrir_site", "youtube.com", "Abrindo o YouTube.")
         self.assertEqual(self._dizer("abre o youtube"), ["Abrindo o YouTube."])
         abrir.assert_called_once_with("https://youtube.com")

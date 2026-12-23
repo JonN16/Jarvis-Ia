@@ -5,9 +5,11 @@ import signal
 import keyboard
 from core.listener import calibrar, ouvir, reset_microphone
 from core.actions import executar
-from core.brain import (
-    processar_comando, obter_contexto_obsidian, remover_texto_mensagem, responder_contato_whatsapp,
-    enviar_whatsapp, extrair_contato_e_mensagem, tratar_lembrete
+from core.brain import processar_comando
+from core.rapidos.agenda import tratar_lembrete
+from core.rapidos.memoria import obter_contexto_obsidian
+from core.rapidos.whatsapp import (
+    enviar_whatsapp, extrair_contato_e_mensagem, remover_texto_mensagem, responder_contato_whatsapp
 )
 from core.informacoes import interpretar_tempo, limpar_cidade
 from core.lembretes import completar_hora

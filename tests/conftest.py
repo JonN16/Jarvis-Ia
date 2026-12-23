@@ -18,6 +18,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from tests.apoio import esquecer_modulos  # noqa: E402
+
 # Bibliotecas que os serviços importam; config.py escanearia os programas do PC
 _BIBLIOTECAS = [
     "comtypes", "config", "keyboard", "psutil", "pyautogui", "pycaw", "pycaw.pycaw",
@@ -39,18 +41,11 @@ _FUNCOES = {
 }
 
 
-def _esquecer_modulos():
-    """Os módulos guardam os serviços que importaram; cada teste carrega os seus"""
-    for nome in list(sys.modules):
-        if nome in ("main", "core.brain", "core.actions") or nome.startswith("core.rapidos"):
-            del sys.modules[nome]
-
-
 @pytest.fixture(autouse=True)
 def modulos_novos():
-    _esquecer_modulos()
+    esquecer_modulos()
     yield
-    _esquecer_modulos()
+    esquecer_modulos()
 
 
 @pytest.fixture(scope="session")
@@ -95,8 +90,8 @@ def servicos(funcoes_reais, monkeypatch):
 
     sim.acionados = lambda: {nome for nome, s in simuladas.items() if s.called} | {
         nome for nome in ("pyautogui", "webbrowser") if getattr(sim, nome).mock_calls}
-    sim.brain = importlib.import_module("core.brain")
-    sim.processar = sim.brain.processar_comando
+    sim.processar = importlib.import_module("core.brain").processar_comando
+    sim.contexto = importlib.import_module("core.rapidos.memoria").obter_contexto_obsidian
     return sim
 
 

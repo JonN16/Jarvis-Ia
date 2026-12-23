@@ -134,7 +134,7 @@ class TesteConversa(unittest.TestCase):
         p = patch.dict(sys.modules, self.mocks)
         p.start()
         self.addCleanup(p.stop)
-        for nome in [n for n in sys.modules if n.startswith("core.brain")] + ["core.actions", "main"]:
+        for nome in ("core.brain", "core.actions", "main"):
             sys.modules.pop(nome, None)
             self.addCleanup(sys.modules.pop, nome, None)
         self.main = importlib.import_module("main")
