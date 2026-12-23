@@ -236,7 +236,9 @@ def guardar_informacao(comando, texto):
     _tem_acao = any(p in texto for p in _PALAVRAS_ACAO)
     _eh_pergunta = any(p in texto for p in _PERGUNTAS_COM_E) or texto.startswith(("que ", "qual ", "como ", "onde ", "quando ", "quem ", "por que ", "quanto "))
 
-    if not _tem_acao and not _eh_pergunta and any(w in texto for w in ["chama", " é ", "se chama"]):
+    # O nome da pessoa é guardado em consultar_memoria
+    _eh_nome = "meu nome é" in texto
+    if not _tem_acao and not _eh_pergunta and not _eh_nome and any(w in texto for w in ["chama", " é ", "se chama"]):
         info = extrair_informacao_padrao(comando)
         if info:
             aprender_informacao("fatos", info)

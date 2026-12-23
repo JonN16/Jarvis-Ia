@@ -1,5 +1,7 @@
 """Janelas do Windows"""
 
+import re
+
 from core.rapidos.respostas import dizer
 from services.windows_service import controlar_janela
 
@@ -15,23 +17,33 @@ def _extrair_app_janela(cmd):
     return resultado.strip().strip(".,!? ") or None
 
 
+_RE_TAMANHO = re.compile(
+    r"(?:(?:jarvis|por favor|você|pode|quero)[ ,]+)*"
+    r"(?:(?P<minimizar>minimizar?|minimize)|(?P<maximizar>maximizar?|maximize)|(?P<restaurar>restaurar?|restaure)(?= .*janela))"
+    r"\b(?P<alvo>.*)"
+)
+_RE_NAO_E_NOME = re.compile(r"\b(?:[oa]s?|esta|essa|janelas?|d[oa]|app|aplicativo|programa|por favor|pra mim|para mim|agora)\b")
+
+
+def mudar_tamanho(comando, texto):
+    """
+    Minimizar, maximizar e restaurar. Vem antes das etapas que abrem aplicativos,
+    que atenderiam "minimizar chrome" por causa do nome
+    """
+    pedido = _RE_TAMANHO.match(texto)
+    if not pedido or re.search(r"\b(?:volume|brilho)\b", texto):
+        return None
+    acao = next(a for a in ("minimizar", "maximizar", "restaurar") if pedido[a])
+    alvo = pedido["alvo"].strip(" .,!?")
+    if acao == "minimizar" and re.fullmatch(r"(?:tudo|todas as janelas|todos os (?:apps|aplicativos|programas))(?: .*)?", alvo):
+        return dizer(controlar_janela("minimizar_tudo")["mensagem"])
+    app = " ".join(_RE_NAO_E_NOME.sub(" ", alvo).split())
+    # Sem nome, vale para a janela ativa
+    return dizer(controlar_janela(acao, app or None)["mensagem"])
+
+
 def organizar_janelas(comando, texto):
-    """Minimizar, maximizar, alternar, listar e abrir telas do Windows"""
-    if any(w in texto for w in ["minimizar", "minimiza"]):
-        app = _extrair_app_janela(texto)
-        r = controlar_janela("minimizar", app)
-        return dizer(r["mensagem"])
-
-    if any(w in texto for w in ["maximizar", "maximiza"]):
-        app = _extrair_app_janela(texto)
-        r = controlar_janela("maximizar", app)
-        return dizer(r["mensagem"])
-
-    if any(w in texto for w in ["restaurar janela", "restaura janela", "tamanho normal"]):
-        app = _extrair_app_janela(texto)
-        r = controlar_janela("restaurar", app)
-        return dizer(r["mensagem"])
-
+    """Fechar, alternar, listar e abrir telas do Windows"""
     if any(w in texto for w in ["fechar janela", "fecha janela", "fechar o app",
                                 "fechar a janela", "fechar app", "fecha app"]):
         app = _extrair_app_janela(texto)

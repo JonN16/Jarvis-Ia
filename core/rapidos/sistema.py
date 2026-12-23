@@ -24,8 +24,9 @@ def ajustar_volume(comando, texto):
     """Volume do computador"""
     if "volume" in texto:
         numeros = re.findall(r"\d+", texto)
-        # "para X%", "em X%", "para X", "em X" → sempre DEFINIR, independente de "aumentar"
-        _define_forcado = any(p in texto for p in ["para ", "em ", "coloca", "deixa", "definir", "definir para", "vai para"])
+        # "para X" sempre define o nível; "em X" também, menos em "aumentar em X"
+        _muda = any(w in texto for w in ["aument", "subir", "sobe", "diminu", "baix", "desce"])
+        _define_forcado = ("em " in texto and not _muda) or any(p in texto for p in ["para ", "coloca", "deixa", "definir", "definir para", "vai para"])
         if any(w in texto for w in ["mutar", "mudo", "silencio", "silêncio", "sem som"]):
             r = controlar_sistema("volume_mutar")
         elif any(w in texto for w in ["qual", "quanto", "ver", "status", "atual"]):

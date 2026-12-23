@@ -79,7 +79,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Windows, the microphone and every online service are simulated, so the tests run on any operating system and never send or play anything. Known bugs are recorded as expected failures in `tests/test_falhas_conhecidas.py`.
+Windows, the microphone and every online service are simulated, so the tests run on any operating system and never send or play anything.
 
 ## Privacy
 

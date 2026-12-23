@@ -53,6 +53,7 @@ _ETAPAS = [
     memoria.guardar_informacao,
     # Antes das etapas que abrem aplicativos
     aplicativos.fechar_app,
+    janelas.mudar_tamanho,
     memoria.consultar_memoria,
     spotify.controlar_musica,
     web.abrir_na_web,

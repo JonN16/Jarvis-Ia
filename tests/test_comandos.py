@@ -297,3 +297,68 @@ def test_abrir_no_navegador(servicos, frase, url):
 
     servicos.webbrowser.open.assert_called_once_with(url)
     assert servicos.acionados() == {"webbrowser"}
+
+
+# ── Falhas antigas, já corrigidas ────────────────────────────────────
+
+@pytest.mark.parametrize("app", ["chrome", "spotify", "discord"])
+def test_minimizar_app_conhecido_nao_abre_o_app(servicos, app):
+    servicos.processar(f"minimizar {app}")
+
+    servicos.abrir_app.assert_not_called()
+    servicos.controlar_janela.assert_called_once_with("minimizar", app)
+
+
+def test_minimizar_tudo(servicos):
+    servicos.processar("minimizar tudo")
+
+    servicos.controlar_janela.assert_called_once_with("minimizar_tudo")
+
+
+@pytest.mark.parametrize("acao", ["minimizar", "maximizar", "restaurar"])
+def test_operar_a_janela_ativa(servicos, acao):
+    servicos.processar(f"{acao} janela")
+
+    servicos.controlar_janela.assert_called_once_with(acao, None)
+
+
+def test_fechar_bloco_de_notas(servicos):
+    servicos.processar("fechar bloco de notas")
+
+    servicos.encerrar_processo_janela.assert_called_once_with("notepad")
+
+
+def test_aumentar_volume_em_certa_quantidade(servicos):
+    servicos.processar("aumentar volume em 20")
+
+    servicos.controlar_sistema.assert_called_once_with("volume_aumentar", "20")
+
+
+def test_titulo_da_nota_sem_preposicao(servicos):
+    servicos.processar("criar nota compras no obsidian")
+
+    servicos.criar_nota.assert_called_once_with("Compras")
+
+
+def test_termo_da_busca_sem_preposicao(servicos):
+    servicos.processar("buscar receitas no obsidian")
+
+    servicos.buscar_notas.assert_called_once_with("receitas")
+
+
+def test_meu_nome_e(servicos):
+    servicos.processar("meu nome é joão")
+
+    servicos.salvar_preferencia.assert_called_once_with("usuario", "nome", "João")
+
+
+@pytest.mark.parametrize("frase, chamada", [
+    ("minimiza o chrome", ("minimizar", "chrome")),
+    ("jarvis, maximiza a janela do discord por favor", ("maximizar", "discord")),
+    ("minimiza todas as janelas", ("minimizar_tudo",)),
+])
+def test_tamanho_da_janela(servicos, frase, chamada):
+    servicos.processar(frase)
+
+    servicos.controlar_janela.assert_called_once_with(*chamada)
+    assert servicos.acionados() == {"controlar_janela"}

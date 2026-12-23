@@ -1,5 +1,6 @@
 """Abrir e fechar aplicativos"""
 
+import re
 import unicodedata
 
 from core.comandos import extrair_app
@@ -42,6 +43,10 @@ _PROCESSOS = {
 }
 
 
+_NAO_SAO_NOME = {"jarvis", "fechar", "fecha", "feche", "encerrar", "encerra", "o", "a", "do", "da",
+                 "janela", "app", "aplicativo", "programa"}
+
+
 def _sem_acentos(texto):
     """Troca "ópera" por "opera", por exemplo"""
     separado = unicodedata.normalize("NFD", texto)
@@ -55,11 +60,8 @@ def fechar_app(comando, texto):
     _cmd_norm = _sem_acentos(texto)
 
     if any(g in _cmd_norm for g in _GATILHOS_FECHAR):
-        # Extrai o nome do app (usa versão normalizada)
-        _app_fechar = _cmd_norm
-        for g in _GATILHOS_FECHAR + ["janela", "app ", "aplicativo", "programa", "o ", "a "]:
-            _app_fechar = _app_fechar.replace(g, " ")
-        _app_fechar = " ".join(_app_fechar.split()).strip(".,!? ")
+        # Palavras inteiras: tirar só "o " também cortaria o fim de "bloco"
+        _app_fechar = " ".join(p for p in re.findall(r"[^\s.,!?]+", _cmd_norm) if p not in _NAO_SAO_NOME)
 
         _nome_processo = _PROCESSOS.get(_app_fechar, _app_fechar) if _app_fechar else None
 

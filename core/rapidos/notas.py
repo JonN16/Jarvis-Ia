@@ -1,8 +1,13 @@
 """Notas do Obsidian"""
 
+import re
+
 from core.rapidos.respostas import abrir_e_avisar, dizer
 from services.app_finder import abrir_app
 from services.obsidian_service import buscar_notas, criar_nota
+
+
+_RE_OBSIDIAN = re.compile(r"(?:\b(?:no|do|pelo) )?obsidian")
 
 
 def extrair_titulo_nota(comando):
@@ -14,7 +19,7 @@ def extrair_titulo_nota(comando):
             for palavra in ["a ", "o ", "uma ", "um ", "de ", "do ", "da ", "sobre ", "no ", "na ", "para "]:
                 if depois.startswith(palavra):
                     depois = depois[len(palavra):].strip()
-            depois = depois.replace("obsidian", "").replace("jarvis", "").strip()
+            depois = _RE_OBSIDIAN.sub("", depois).replace("jarvis", "").strip()
             if depois and len(depois) > 2:
                 return depois.title()
     return None
@@ -29,7 +34,7 @@ def extrair_termo_busca(comando):
             for palavra in ["por ", "a ", "o ", "uma ", "um ", "de ", "do ", "da ", "sobre ", "no ", "na "]:
                 if depois.startswith(palavra):
                     depois = depois[len(palavra):].strip()
-            depois = depois.replace("obsidian", "").replace("jarvis", "").replace("notas", "").strip()
+            depois = _RE_OBSIDIAN.sub("", depois).replace("jarvis", "").replace("notas", "").strip()
             if depois and len(depois) > 1:
                 return depois
     return None
