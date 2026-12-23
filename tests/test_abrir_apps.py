@@ -185,6 +185,12 @@ class TesteCiclo(unittest.TestCase):
         self.mocks["services.windows_service"].encerrar_processo_janela.return_value = (True, "ok")
         self.mocks["services.obsidian_service"].criar_nota.return_value = (True, "ok")
         self.mocks["services.system_service"].controlar_sistema.return_value = {"mensagem": "ok"}
+        self.mocks["services.spotify_service"].controlar_spotify.return_value = {"sucesso": True, "mensagem": "ok"}
+        self.mocks["services.lembretes_service"].criar.return_value = "ok"
+        # Sem isto, "editar os modos" abriria o Bloco de notas de quem roda o teste
+        p = patch("services.modos_service.abrir_arquivo", return_value=True)
+        p.start()
+        self.addCleanup(p.stop)
         for servico, funcao in [("lembretes", "listar"), ("tempo", "prever"), ("noticias", "manchetes")]:
             getattr(self.mocks[f"services.{servico}_service"], funcao).return_value = "ok"
         for _, frases in COMANDOS:

@@ -14,6 +14,7 @@ A voice assistant for Windows that understands Brazilian Portuguese. Say "hey ja
 | WhatsApp messages | "manda mensagem para Ana dizendo que já cheguei" |
 | Requests to Meta's Muse agent, through WhatsApp | "pede pro Muse me lembrar da prova dia 15" |
 | Reminders, alarms and timers | "me lembra de pagar a conta amanhã às 9", "timer de 5 minutos" |
+| Modes: one phrase opens apps, starts a playlist and sets a timer | "modo estudo", "sair do modo estudo" |
 | Weather, news and a daily briefing | "vai chover amanhã em Campinas", "bom dia" |
 | Apps, windows, volume, brightness and power | "abrir discord", "volume para 50", "bloquear tela" |
 | Notes and memory in Obsidian | "lembre que meu aniversário é em maio" |

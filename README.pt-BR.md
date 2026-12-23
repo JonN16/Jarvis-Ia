@@ -12,6 +12,7 @@ Assistente de voz para Windows que entende português. Diga "hey jarvis" e peça
 - Manda mensagens pelo WhatsApp Desktop
 - Passa pedidos ao Muse, o agente da Meta, pelo WhatsApp
 - Marca lembretes, alarmes e timers
+- Liga modos com uma frase: "modo estudo" abre programas, põe música e liga um timer
 - Conta a previsão do tempo, as notícias e um resumo do dia
 - Lê suas aulas no JúpiterWeb da USP, sem guardar a senha ([como conectar](docs/JUPITER.md))
 - Abre programas e controla janelas, volume, brilho e energia
@@ -35,6 +36,7 @@ Na primeira vez, siga o [guia de instalação](docs/INSTALAR.md). Depois disso, 
    - "me lembra de pagar a conta amanhã às 9" - Avisa por voz na hora
    - "pede pro Muse me lembrar da prova dia 15" - Manda o pedido para a conversa do Muse no WhatsApp
    - "timer de 5 minutos" ou "me acorda às 7" - Repete até você responder
+   - "modo estudo" - Abre os programas do modo, põe a playlist e liga o timer
    - "previsão do tempo" - Na primeira vez, pergunta sua cidade
    - "bom dia" - Hora, tempo, lembretes de hoje e notícias
    - "encerrar" - Desliga o assistente
@@ -62,6 +64,12 @@ Para falar com o Muse, a conversa dele precisa já existir no seu WhatsApp. Come
 Os lembretes ficam em `lembretes.json`, no seu computador. Para a previsão do tempo, só a cidade é enviada ao Open-Meteo. As notícias vêm do G1. Quando a resposta depende de algo atual, o Gemini escolhe o texto da pesquisa, e o Jarvis o envia ao [Tavily](https://tavily.com), um buscador gratuito que não pede conta, ou ao [Firecrawl](https://firecrawl.dev), também gratuito e sem conta, se o Tavily recusar. A Wikipédia só entra em assuntos que não dependem da data; se nada responder, o Jarvis avisa que não conseguiu pesquisar. A cotação de moedas vem do Banco Central. Cada pesquisa conta como duas perguntas no limite gratuito do Gemini. Sem chave, esses buscadores recusam pesquisas quando passam do limite (erro 429 no log). Para evitar isso, crie uma [chave grátis do Tavily](https://app.tavily.com), sem cartão, com 1.000 pesquisas por mês, e rode `venv\Scripts\python.exe conectar_tavily.py`. A chave fica só no seu computador, no arquivo `.env`.
 
 As notas do Obsidian e os comandos rápidos, como mensagens de WhatsApp, não vão para o Gemini, a menos que você mude `ENVIAR_DADOS_PESSOAIS` para `True` em `config.py`.
+
+## Modos
+
+Já vêm quatro: estudo, programação, jogo e descanso. Diga "editar os modos" para abrir o arquivo `modos.ini` no Bloco de notas e escolher os programas, os sites, a playlist e o timer de cada um, ou criar outros. Salve e use, sem reiniciar o Jarvis.
+
+"Modo estudo por 30 minutos" troca o tempo só daquela vez. "Sair do modo estudo" cancela o timer e pausa a música, mas deixa os programas abertos, para você não perder nada que não salvou. "Quais são meus modos" diz os nomes.
 
 ## Personalizar
 
