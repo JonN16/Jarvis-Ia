@@ -36,7 +36,6 @@ O `Jarvis.pyw` abre o `main.py` com um terminal invisível e guarda a saída em 
 - `instancia.py`: impede dois Jarvis abertos. O segundo só mostra a janela do primeiro.
 - `wake_word.py`: detecta "hey jarvis" no próprio computador.
 - `continuacao.py`: depois de uma resposta, separa a fala do silêncio e decide se ela era para o Jarvis. Na dúvida, o Gemini decide.
-- `som.py`: diz se o computador está tocando algo; nesse caso, a conversa não continua sozinha.
 - `listener.py`: grava a fala e a transcreve com o serviço do Google.
 - `brain.py`: guarda a lista `_ETAPAS`, com a ordem em que os comandos são tentados. A primeira etapa que reconhece a frase a atende.
 - `comandos.py`: a lista do que o Jarvis faz, que o Gemini recebe para explicar sem inventar.

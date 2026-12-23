@@ -25,6 +25,8 @@ class CapturaFala:
     PARA_TERMINAR = 11    # blocos seguidos sem voz
     MAXIMO = 375          # 30 segundos sem pausa são uma TV ou outra conversa
     COM_VOZ, SEM_VOZ = 0.5, 0.35
+    # Bem mais baixo do que a fala é uma música ou TV ao fundo, mesmo que tenha voz
+    FUNDO = 0.2
 
     def __init__(self, segundos: float):
         self._espera = self.IGNORAR + round(segundos * self.BLOCOS_POR_SEGUNDO)
@@ -32,18 +34,21 @@ class CapturaFala:
         self._recentes = deque(maxlen=self.ANTES + self.PARA_COMECAR)
         self._seguidos = 0
         self._fala: list[bytes] = []
+        self._mais_alto = 0.0
         self.terminou = False
 
     @property
     def falando(self) -> bool:
         return bool(self._fala)
 
-    def receber(self, bloco: bytes, voz: float) -> bytes | None:
+    def receber(self, bloco: bytes, voz: float, volume: float = 1.0) -> bytes | None:
         """voz: chance, de 0 a 1, de haver alguém falando. Devolve a fala quando ela acaba"""
         self._recebidos += 1
         if self._fala:
             self._fala.append(bloco)
-            self._seguidos = self._seguidos + 1 if voz < self.SEM_VOZ else 0
+            self._mais_alto = max(self._mais_alto, volume)
+            calou = voz < self.SEM_VOZ or volume < self._mais_alto * self.FUNDO
+            self._seguidos = self._seguidos + 1 if calou else 0
             if self._seguidos >= self.PARA_TERMINAR:
                 self.terminou = True
                 return b"".join(self._fala)

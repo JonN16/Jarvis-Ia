@@ -362,3 +362,22 @@ def test_tamanho_da_janela(servicos, frase, chamada):
 
     servicos.controlar_janela.assert_called_once_with(*chamada)
     assert servicos.acionados() == {"controlar_janela"}
+
+
+@pytest.mark.parametrize("fala", [
+    "não não é isso que eu quero e só para avisar você tá você terminou de falar e eu tenho literalmente meio segundo",
+    "não é isso", "isso é ruim", "essa música é chata", "mas não é essa que eu pedi", "o que eu quero é outra playlist",
+    "você tá errado é outra coisa",
+])
+def test_reclamacao_nao_vira_fato(servicos, fala):
+    servicos.processar(fala)
+    servicos.aprender_informacao.assert_not_called()
+
+
+@pytest.mark.parametrize("fala, fato", [
+    ("ana é minha irmã", "ana é minha irmã"), ("meu cachorro é o rex", "meu cachorro é o rex"),
+    ("o aniversário da minha mãe é dia 10 de maio", "aniversário da minha mãe é dia 10 de maio"),
+])
+def test_afirmacao_vira_fato(servicos, fala, fato):
+    servicos.processar(fala)
+    servicos.aprender_informacao.assert_called_once_with("fatos", fato)

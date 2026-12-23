@@ -41,10 +41,9 @@ Na primeira vez, siga o [guia de instalação](docs/INSTALAR.md). Depois disso, 
    - "bom dia" - Hora, tempo, lembretes de hoje e notícias
    - "encerrar" - Desliga o assistente
 
-Depois de responder, ele ouve por mais 6 segundos: é só continuar falando, sem repetir "hey jarvis". Se você não disser nada, ele volta a esperar, sem reclamar. "Obrigado" ou "era só isso" também encerram. Como ninguém o chamou, nesse tempo ele:
+Depois de responder, ele ouve por mais 4 segundos: é só continuar falando, sem repetir "hey jarvis". Se você não disser nada, ele volta a esperar, sem reclamar. "Obrigado" ou "era só isso" também encerram. Como ninguém o chamou, nesse tempo ele:
 
-- não ouve se o computador estiver tocando música ou vídeo; nesse caso, use "hey jarvis" ou F9
-- ignora o que não parece ser com ele
+- ignora o que não parece ser com ele, como uma conversa ao lado ou a letra de uma música
 - pergunta antes de mandar mensagem, fechar programas ou desligar o computador. Para pular a pergunta, diga "jarvis" no começo
 
 O tempo fica em `SEGUNDOS_CONTINUAR`, em `config.py`; com 0, ele só ouve quando chamado.

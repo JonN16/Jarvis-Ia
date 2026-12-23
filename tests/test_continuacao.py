@@ -45,6 +45,13 @@ def test_quem_comeca_no_fim_do_tempo_pode_terminar():
     assert _capturar([0.0] * 77 + [0.9] * 20 + [0.0] * 50)[0]
 
 
+def test_voz_baixa_ao_fundo_nao_prolonga_a_fala():
+    captura = CapturaFala(4)
+    volumes = [100] * 10 + [2000] * 20 + [100] * 11
+    falas = [captura.receber(b"x", 0.9, v) for v in volumes]
+    assert falas[-1] and not any(falas[:-1])
+
+
 def test_falatorio_sem_pausa_e_descartado():
     assert _capturar([0.9] * 1000)[0] is None
 
@@ -290,6 +297,20 @@ def test_parar_fecha_o_microfone(jarvis):
     jarvis.ativador.pausar()
     jarvis.ate(lambda: jarvis.estados[-1] is Estado.PARADO)
     assert len(jarvis.chamadas) == 1
+
+
+def test_barulho_nao_gasta_a_vez(jarvis):
+    def ciclo(interrompeu, audio=None):
+        jarvis.chamadas.append((interrompeu, audio))
+        return None if audio else True
+    jarvis.ciclo = ciclo
+    jarvis.detector.falas = [b"tosse"] * 5
+    jarvis.comecar()
+    jarvis.ate(lambda: jarvis.detector.escutas == 3)
+    jarvis.ate(lambda: jarvis.estados[-1] is Estado.ESPERANDO)
+    time.sleep(0.05)
+    # Mas uma TV ligada não o prende para sempre
+    assert jarvis.detector.escutas == 3
 
 
 def test_da_para_desligar(jarvis):

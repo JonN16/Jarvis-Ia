@@ -22,7 +22,7 @@ A voice assistant for Windows that understands Brazilian Portuguese. Say "hey ja
 | Classes and grades from JúpiterWeb (USP) | "quais minhas aulas amanhã", "saiu nota nova" |
 | Anything else | Answered by Google's Gemini, on the free API tier, with a web lookup when the answer may have changed |
 
-After each answer it keeps listening for six seconds, so you can go on without repeating "hey jarvis". You can interrupt it while it speaks by saying "hey jarvis" or pressing F9.
+After each answer it keeps listening for four seconds, so you can go on without repeating "hey jarvis". You can interrupt it while it speaks by saying "hey jarvis" or pressing F9.
 
 ## How it works
 
@@ -39,7 +39,7 @@ flowchart LR
 - **Rules first, AI second.** Known commands run without the language model, so they are fast, predictable and don't use up the free quota.
 - **Dictated text can't trigger commands.** The text of a message is separated from the request before any matching. "Tell João I'm going to sleep" sends a message; it does not suspend the PC.
 - **It reports what really happened.** Jarvis only says it opened an app after Windows accepted the request, and it checks the WhatsApp conversation before sending.
-- **Follow-ups are filtered.** Without the wake word, it stays quiet while the PC is playing sound, ignores speech that isn't addressed to it, and asks before doing anything risky.
+- **Follow-ups are filtered.** Without the wake word, it ignores speech that isn't addressed to it, and asks before doing anything risky.
 - **Risky repeats are confirmed.** It asks before redoing a request that sends a message, closes a program or shuts down the PC.
 
 ## Project structure

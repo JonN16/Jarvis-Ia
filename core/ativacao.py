@@ -15,6 +15,10 @@ from core.continuacao import CHAMOU
 # quando o Windows abre; de tempos em tempos, em segundos, tenta de novo
 ESPERA_MICROFONE = 30
 
+# Um barulho ou uma conversa ao lado não gasta a vez da pessoa: ele ouve de novo,
+# até este número de vezes seguidas
+MAXIMO_IGNORADAS = 2
+
 
 class Estado(Enum):
     """O que o Jarvis está fazendo; a janela muda de aparência com ele"""
@@ -31,7 +35,8 @@ class Ativador:
         """
         ciclo: função que ouve e executa um comando; recebe True se o usuário
                interrompeu a fala do Jarvis para isso, e o áudio se ele já falou.
-               Devolve True se a conversa pode continuar
+               Devolve True se a conversa pode continuar, False se acabou, ou
+               None se o áudio não era para o Jarvis
         encerrar: threading.Event que termina o programa
         criar_detector: função que devolve o detector da frase de ativação
         ao_mudar_status: função que recebe o texto de status e o Estado
@@ -49,6 +54,7 @@ class Ativador:
         self._segundos_continuar = segundos_continuar
         self._interrompeu = False
         self._conversando = False
+        self._ignoradas = 0
         self._detector = None
         self._tentar_apos = 0.0
         self._ultima_falha = None
@@ -108,6 +114,9 @@ class Ativador:
             self._interrompeu = False
             try:
                 continuar = self._ciclo(interrompeu) if fala is None else self._ciclo(False, fala)
+                self._ignoradas = self._ignoradas + 1 if fala is not None and continuar is None else 0
+                if 0 < self._ignoradas <= MAXIMO_IGNORADAS:
+                    continuar = True
                 self._conversando = bool(continuar and self._detector and self._segundos_continuar)
             except Exception as e:
                 print(f"[Erro] Falha ao processar o comando: {e}")
