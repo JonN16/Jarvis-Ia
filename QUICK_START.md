@@ -37,23 +37,23 @@ python main.py
 
 ## 🎤 Testando Jarvis
 
-Depois que aparecer `[Ready]`, diga os seguintes comandos:
+Quando a janela mostrar "Diga 'hey jarvis' ou aperte F9", diga "**hey jarvis**" (pronúncia em inglês) ou aperte **F9**. Espere ele responder "Diga seu comando" e fale um destes:
 
 ### Comandos Rápidos (sem IA)
 ```
-"jarvis abre spotify"
-"jarvis abre chrome"
-"jarvis abre discord"
-"jarvis abre vscode"
-"jarvis encerrar"
+"abre spotify"
+"abre chrome"
+"abre discord"
+"abre vscode"
+"encerrar"
 ```
 
 ### Comandos com IA
 ```
-"jarvis qual é sua cor favorita?"
-"jarvis conte uma piada"
-"jarvis qual é a capital da França?"
-"jarvis me dê uma dica de produtividade"
+"qual é sua cor favorita?"
+"conte uma piada"
+"qual é a capital da França?"
+"me dê uma dica de produtividade"
 ```
 
 ## ✅ Checklist de Problemas
@@ -62,7 +62,7 @@ Depois que aparecer `[Ready]`, diga os seguintes comandos:
 - [ ] Ollama está rodando em terminal separado?
 - [ ] Microfone funciona?
 - [ ] Consegue ouvir o Jarvis falar?
-- [ ] Jarvis recebeu "jarvis" nos comandos?
+- [ ] A janela muda para "Ouvindo..." quando você diz "hey jarvis"?
 
 ## 🔧 Se Algo Quebrar
 
@@ -71,6 +71,7 @@ Depois que aparecer `[Ready]`, diga os seguintes comandos:
 | "Não consegui conectar ao Ollama" | Abra novo terminal e rode `ollama run llama3.2:3b` |
 | "Não entendi o que você disse" | Fale mais devagar e claro |
 | ImportError (módulo não encontrado) | Execute `pip install -r requirements.txt` novamente |
+| "hey jarvis" não ativa | Use F9, ou diminua `WAKE_WORD_SENSIBILIDADE` em `config.py` |
 | Sem som | Verifique volume do Windows |
 | Sem reconhecimento de fala | Verifique microfone nas configurações do Windows |
 
@@ -109,7 +110,7 @@ jarvis_projeto/
 
 ## 💡 Dicas
 
-- Use `CTRL+C` para parar o Jarvis a qualquer momento
+- Use ESC, feche a janela ou use `CTRL+C` no terminal para parar o Jarvis a qualquer momento
 - Mantenha 3 terminais abertos: venv + Ollama + Jarvis
 - O Ollama consome bastante RAM (depende da máquina)
 - Primeira execução do modelo é mais lenta

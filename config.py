@@ -3,7 +3,10 @@
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL_NAME = "llama3.2:3b"
 VOICE_RATE = 190
-WAKE_WORD = "jarvis"
+# Frase de ativação. Precisa ser um modelo pronto do openWakeWord (em inglês)
+WAKE_WORD = "hey jarvis"
+# De 0 a 1. Diminua se ele não ouvir você; aumente se ativar sozinho
+WAKE_WORD_SENSIBILIDADE = 0.5
 
 VOICE_ENGINE = "sapi5"
 LANGUAGE = "pt-BR"
