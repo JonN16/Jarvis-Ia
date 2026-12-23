@@ -26,8 +26,10 @@ MAX_PAGINAS = 12
 
 # Só telas de consulta, pelo nome inteiro no menu. Um nome parecido, como "Requerimento
 # de matrícula" ou "Fazer Matrícula", pode ser uma tela que pede ou muda alguma coisa
-_RE_NOTAS = re.compile(r"notas?(?: e (?:faltas?|frequencias?))?|historico escolar|evolucao no curso")
-_RE_DIAGNOSTICO = re.compile(_RE_NOTAS.pattern + r"|creditos|requerimentos?|calendario escolar")
+_RE_EVOLUCAO = re.compile(r"evolucao no curso")
+_RE_NOTAS = re.compile(r"notas?(?: e (?:faltas?|frequencias?))?|historico escolar|" + _RE_EVOLUCAO.pattern)
+# Os links do menu Calendário Escolar são só o ano
+_RE_DIAGNOSTICO = re.compile(_RE_NOTAS.pattern + r"|20\d\d")
 
 _JS_TABELAS = r"""
 () => {
@@ -57,6 +59,28 @@ _JS_TABELAS = r"""
 _JS_LINKS = r"""
 () => [...document.querySelectorAll('a[href]')]
   .map(a => [a.textContent.replace(/\s+/g, ' ').trim(), a.getAttribute('href')])
+"""
+
+# O que a tela tem além das tabelas, para o diagnóstico
+_JS_TELA = r"""
+() => {
+  const texto = e => (e.innerText || e.value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const controles = [...document.querySelectorAll('select, button, input[type=button], input[type=submit]')]
+    .map(e => ({tipo: e.tagName + ' ' + (e.type || ''), id: e.id, nome: e.name || '',
+                texto: e.tagName === 'SELECT' ? e.options.length + ' opções' : texto(e)}));
+  // Disciplinas fora de tabelas simples: a cor ou a classe diz se foi aprovada
+  const grupos = {};
+  for (const e of document.querySelectorAll('body *')) {
+    if (e.children.length > 3 || !/\b([A-Z]{3}\d{4}|\d{7})\b/.test(e.textContent)) continue;
+    if (['SCRIPT', 'STYLE', 'OPTION'].includes(e.tagName)) continue;
+    const p = e.parentElement;
+    const chave = [e.tagName, e.className, getComputedStyle(e).backgroundColor, p.tagName, p.className].join(' | ');
+    grupos[chave] = grupos[chave] || {elemento: chave, total: 0, id: e.id, texto: texto(e), dica: e.title};
+    grupos[chave].total++;
+  }
+  return [{controles, disciplinas: Object.values(grupos).slice(0, 40),
+           quadros: document.querySelectorAll('iframe, frame, embed, object').length}];
+}
 """
 
 
@@ -133,11 +157,29 @@ def _tabelas(pagina) -> list[dict]:
     return tabelas
 
 
+def _descrever_tela(pagina) -> list[dict]:
+    """Botões, listas e disciplinas da tela, já mascarados"""
+    from playwright.sync_api import Error
+    try:
+        tela, = _rodar_js(pagina.main_frame, _JS_TELA)
+    except Error:
+        return []
+    for item in tela["controles"] + tela["disciplinas"]:
+        for campo, valor in item.items():
+            if campo in ("id", "nome"):
+                item[campo] = re.sub(r"\d", "9", valor)
+            elif campo in ("texto", "dica"):
+                item[campo] = mascarar(valor)
+    return [tela]
+
+
 def _links(pagina) -> list[tuple[str, str]]:
     """(texto, endereço) dos links do menu que levam a outras páginas do JúpiterWeb"""
     brutos = _rodar_js(pagina.main_frame, _JS_LINKS)
     links = {}
     for texto, href in brutos:
+        if not href or href.startswith("#"):
+            continue  # só abre um submenu
         url = urljoin(pagina.url, href)
         partes = urlparse(url)
         if (partes.scheme == "https" and partes.hostname == urlparse(URL_LOGIN).hostname
@@ -169,7 +211,22 @@ def _ler_grade(pagina) -> list[dict]:
     return _tabelas(pagina)
 
 
-def _abrir_e_ler(pagina, url) -> tuple[list[dict], str]:
+def _buscar_evolucao(pagina):
+    """A tabela de créditos vem vazia até escolher o programa e buscar, como na grade horária"""
+    from playwright.sync_api import Error
+    espera = ESPERA_DADOS * 1000
+    try:
+        pagina.wait_for_selector('option[value="1"]', state="attached", timeout=espera)
+        pagina.dispatch_event("#buscar", "click", timeout=espera)
+        pagina.wait_for_function(
+            "() => [...document.querySelectorAll('#creditos td')].some(c => /^\\d+$/.test(c.textContent.trim()))",
+            polling=250, timeout=espera)
+        pagina.wait_for_load_state("networkidle", timeout=espera)
+    except Error as e:
+        print(f"    (os créditos não apareceram: {_resumir(e)})", flush=True)
+
+
+def _abrir_e_ler(pagina, url, evolucao=False) -> tuple[list[dict], str]:
     """As tabelas da página e como foi a abertura: "ok" ou o tipo do problema"""
     from playwright.sync_api import Error
     situacao = "ok"
@@ -184,6 +241,8 @@ def _abrir_e_ler(pagina, url) -> tuple[list[dict], str]:
     except Error as e:
         # Mesmo sem terminar de carregar, a tela pode já ter as tabelas
         situacao = type(e).__name__
+    if evolucao:
+        _buscar_evolucao(pagina)
     return _tabelas(pagina), situacao
 
 
@@ -228,7 +287,7 @@ def _ler_telas(contexto, pagina, siglas_sem_nome, diagnostico, lido):
             print("O tempo acabou; vou parar por aqui com o que já li.", flush=True)
             break
         print(f"[{n} de {total}] Lendo: {texto}", flush=True)
-        tabelas, situacao = _abrir_e_ler(pagina, url)
+        tabelas, situacao = _abrir_e_ler(pagina, url, _RE_EVOLUCAO.fullmatch(sem_acento(texto)) is not None)
         if situacao != "ok":
             print(f"    (não abriu por completo: {situacao})", flush=True)
         if _RE_NOTAS.fullmatch(sem_acento(texto)):
@@ -238,6 +297,7 @@ def _ler_telas(contexto, pagina, siglas_sem_nome, diagnostico, lido):
                 "pagina": mascarar(texto), "situacao": situacao,
                 # O endereço pode ter o número USP, então só vai o caminho
                 "caminho": re.sub(r"\d", "9", urlparse(url).path),
+                "tela": _descrever_tela(pagina),
                 "tabelas": descrever_estrutura(tabelas)})
 
     siglas = siglas_sem_nome(lido["grade"])

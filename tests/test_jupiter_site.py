@@ -18,11 +18,12 @@ except ImportError:
     raise unittest.SkipTest("Playwright não instalado")
 
 from services import jupiter_site as site  # noqa: E402
-from services.jupiter_leitura import ler_aulas, ler_notas  # noqa: E402
+from services.jupiter_leitura import ler_aulas, ler_creditos, ler_notas  # noqa: E402
 
 _CHROMIUM = os.getenv("CHROMIUM")
 _MENU = """<a href="gradeHoraria?codmnu=4759">Grade horária</a> <a href="notas?codmnu=1">Notas e faltas</a>
-<a href="creditos?codpes=7654321">Créditos</a> <a href="fazer">Fazer Matrícula</a>
+<a href="evolucao?codpes=7654321">Evolução no curso</a>
+<a href="#">Calendário Escolar</a> <a href="calendario">2026</a> <a href="creditos">Créditos</a> <a href="fazer">Fazer Matrícula</a>
 <a href="remover">Remoção de matrículas do semestre atual</a> <a href="pedir">Requerimento de matrícula</a>
 <a href="efetivar">Etapa Virtual de Efetivação de Matrícula</a>
 <a href="https://exemplo.com/notas">Notas de fora</a>"""
@@ -42,7 +43,16 @@ _PAGINAS = {
             + '</tr></table></div>'}, 300)</script>""",
     "notas": """<table><tr><td>Semestre</td><td>Disciplina</td><td>Nota</td></tr>
         <tr><td>2026/1</td><td>SMA0353 - Cálculo I</td><td>8,0</td></tr></table>""",
-    "creditos": "<table><tr><td>Aluno</td><td>Fulano</td></tr></table>",
+    # Como no site real, a tabela existe desde o começo e só se enche depois de buscar
+    "evolucao": """<table><tr><td>Aluno</td><td>Fulano</td></tr></table>
+        <select id="curso"><option value="1">Curso</option></select><button id="buscar">Buscar</button>
+        <div id="g"></div><table id="creditos"><tr><td></td><td>Obrigatórios</td></tr>
+        <tr><td>Créditos (ou CH) exigidos pelo currículo</td><td></td></tr>
+        <tr><td>Créditos Aula adquiridos</td><td></td></tr><tr><td>Créditos Trabalho adquiridos</td><td></td></tr>
+        </table><script>buscar.onclick = () => setTimeout(() => {
+          g.innerHTML = '<div class="aprovado" title="SSC0621 com 7,5">SSC0621</div>';
+          [160, 90, 12].forEach((n, i) => { creditos.rows[i + 1].cells[1].textContent = n; })}, 300)</script>""",
+    "calendario": "<p>Calendário</p>",
     "obterDisciplina": "<p>Disciplina: SSC0621 - Modelagem</p>",
 }
 
@@ -86,14 +96,17 @@ class TesteSite(unittest.TestCase):
                          [{"dia": 0, "inicio": "08:10", "fim": "09:50", "sigla": "SSC0621"}])
         self.assertEqual(ler_notas(lido["notas"]), [{"sigla": "SMA0353", "periodo": "2026/1", "nota": "8,0"}])
         self.assertEqual(lido["nomes"], {"SSC0621": "Modelagem"})
-        self.assertNotIn("creditos", self.visitadas)
+        self.assertEqual(ler_creditos(lido["notas"]),
+                         [{"tipo": "Obrigatórios", "exigidos": 160, "aula": 90, "trabalho": 12}])
+        self.assertNotIn("calendario", self.visitadas)
 
     def test_diagnostico_abre_mais_telas_mas_nenhuma_que_altera(self):
         lido = site.ler_site(lambda grade: [], diagnostico=True)
-        self.assertIn("creditos", self.visitadas)
-        self.assertFalse({"fazer", "remover", "pedir", "efetivar"} & set(self.visitadas))
+        self.assertIn("calendario", self.visitadas)
+        self.assertFalse({"creditos", "fazer", "remover", "pedir", "efetivar"} & set(self.visitadas))
         texto = str(lido["estrutura"])
-        for dado in ["Fulano", "7654321", "SMA0353", "8,0"]:
+        self.assertIn("DIV | aprovado", texto)
+        for dado in ["Fulano", "7654321", "SMA0353", "SSC0621", "8,0", "7,5", "160"]:
             self.assertNotIn(dado, texto)
 
     def test_quadro_travado_nao_para_a_leitura(self):
@@ -102,7 +115,7 @@ class TesteSite(unittest.TestCase):
         with patch.dict(_PAGINAS, telas), patch.object(site, "ESPERA_TELA", 2):
             lido = site.ler_site(lambda grade: [], diagnostico=True)
         self.assertEqual([n["nota"] for n in ler_notas(lido["notas"])], ["8,0"])
-        self.assertIn("creditos", self.visitadas)
+        self.assertIn("calendario", self.visitadas)
         notas = next(p for p in lido["estrutura"] if p.get("caminho", "").endswith("/notas"))
         self.assertEqual(notas["situacao"], "TimeoutError")
 

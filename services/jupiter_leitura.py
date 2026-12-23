@@ -116,6 +116,29 @@ def ler_notas(tabelas: list[dict]) -> list[dict] | None:
     return [{"sigla": s, "periodo": p, "nota": n} for (s, p), n in notas.items()]
 
 
+def ler_creditos(tabelas: list[dict]) -> list[dict] | None:
+    """
+    [{"tipo": "Obrigatórios", "exigidos": 100, "aula": 60, "trabalho": 4}] da tela Evolução
+    no curso, ou None se os números não vieram.
+    """
+    tabela = next((t for t in tabelas if t["id"] == "creditos"), None)
+    if tabela is None or not tabela["linhas"]:
+        return None
+    linhas = {sem_acento(linha[0]): linha for linha in tabela["linhas"] if linha}
+
+    def numeros(*palavras):
+        linha = next((v for t, v in linhas.items() if all(p in t for p in palavras)), [])
+        return [int(v) if v.isdigit() else None for v in linha]
+
+    titulos = tabela["linhas"][0]
+    colunas = (numeros("creditos", "exigidos"), numeros("creditos aula"), numeros("creditos trabalho"))
+    if any(len(c) != len(titulos) for c in colunas):
+        return None
+    creditos = [{"tipo": titulo, "exigidos": e, "aula": a, "trabalho": t}
+                for titulo, e, a, t in zip(titulos, *colunas) if titulo and None not in (e, a, t)]
+    return creditos or None
+
+
 def notas_novas(antes: list[dict] | None, agora: list[dict] | None) -> list[dict]:
     """Notas que surgiram ou mudaram. Na primeira leitura não há com o que comparar"""
     if antes is None or agora is None:
@@ -135,6 +158,10 @@ faltam faltantes faltas fim final frequencia grade habilitacao historico hora ho
 inicio interacao livre livres matricula matriculado matriculas media minimo na nao no nome nota notas numero
 obrigatoria obrigatorias obtidos optativa optativas ordem pendente percentual periodo ponderada prazo prazos
 previsto programa qua qui rec recuperacao reprovado requerimento requerimentos resultado resumo sab seg segunda
+adquirida adquiridas adquiridos aproveitados aproveitamento buscar campos clique concluida concluidas consolidacao
+consolidacoes consultar consulta cursada emitir exigida exigidas fazer gerar ideal imprimir interacoes lista
+obrigatorio obrigatorios eletivo eletivos opcoes para pelo pelos por previa programa quadro remocao selecione
+sao todas todos visualizar
 semestre sex sigla situacao status ter tipo total totais trabalho turma unidade vagas
 """.split())
 

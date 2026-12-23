@@ -37,6 +37,14 @@ NOTAS = [{"id": "", "colunas": [], "linhas": [
     ["2026/1", "SSC0621 - Modelagem", "90", "7.5", "A"],
     ["2026/2", "SMA0353 - Cálculo I", "", "", "MA"]]}]
 
+_LINHAS_CREDITOS = [["", "Obrigatórios", "Eletivos", "Estágio"],
+                    ["Créditos (ou CH) exigidos pelo currículo", "160", "20", ""],
+                    ["Créditos Aula adquiridos", "90", "4", "-"], ["Créditos Trabalho adquiridos", "12", "0", "-"]]
+
+
+def _creditos(linhas):
+    return [{"id": "creditos", "colunas": [], "linhas": linhas}]
+
 
 class TesteLeitura(unittest.TestCase):
     def test_aulas_seguidas_viram_uma(self):
@@ -68,6 +76,15 @@ class TesteLeitura(unittest.TestCase):
         self.assertEqual(leitura.notas_novas(notas, notas), [])
         self.assertEqual(leitura.notas_novas(None, depois), [])
 
+    def test_creditos(self):
+        self.assertEqual(leitura.ler_creditos(_creditos(_LINHAS_CREDITOS)), [
+            {"tipo": "Obrigatórios", "exigidos": 160, "aula": 90, "trabalho": 12},
+            {"tipo": "Eletivos", "exigidos": 20, "aula": 4, "trabalho": 0}])
+        vazia = [[linha[0]] + [""] * 3 for linha in _LINHAS_CREDITOS]
+        for linhas in (vazia, [], _LINHAS_CREDITOS[:2]):
+            self.assertIsNone(leitura.ler_creditos(_creditos(linhas)))
+        self.assertIsNone(leitura.ler_creditos(NOTAS))
+
     def test_diagnostico_nao_leva_dados(self):
         texto = json.dumps(leitura.descrever_estrutura(NOTAS + GRADE), ensure_ascii=False)
         for dado in ["Fulano", "SSC0621", "7.5", "90", "2026", "Modelagem", "08:10"]:
@@ -85,7 +102,8 @@ class TesteInterpretar(unittest.TestCase):
                       "quais aulas eu tenho depois de amanhã"],
             "notas": ["saiu nota nova?", "saíram as notas", "tem alguma nota nova", "quais minhas notas",
                       "qual foi minha nota em cálculo", "quanto eu tirei em SMA 353", "já saiu a nota de cálculo"],
-            "outros": ["quantos créditos faltam pra formar?", "quando é a matrícula", "qual o prazo de matrícula",
+            "creditos": ["quantos créditos faltam pra formar?", "quantos créditos eu já tenho"],
+            "outros": ["quando é a matrícula", "qual o prazo de matrícula",
                        "como estão meus requerimentos"],
             None: ["aulas de violão no youtube", "criar nota compras", "obsidian buscar minhas notas",
                    "tocar júpiter", "abrir chrome", "que horas são", "qual a distância até júpiter",
@@ -106,7 +124,7 @@ class TesteServico(unittest.TestCase):
             p = patch.object(servico, nome, valor)
             p.start()
             self.addCleanup(p.stop)
-        self.lido = {"grade": GRADE, "notas": NOTAS, "estrutura": [],
+        self.lido = {"grade": GRADE, "notas": NOTAS + _creditos(_LINHAS_CREDITOS), "estrutura": [],
                      "nomes": {"SSC0621": "Modelagem", "SMA0353": "Cálculo I"}}
         p = patch.object(servico, "ler_site", side_effect=self._ler)
         self.ler_site = p.start()
@@ -147,6 +165,12 @@ class TesteServico(unittest.TestCase):
         self.assertIn("7,5 em Modelagem", servico.responder_notas("qual minha nota em modelagem"))
         self.assertIn("7,5 em Modelagem", servico.responder_notas("quanto tirei em ssc 0621"))
         self.assertIn("não achei nota de fisica", servico.responder_notas("qual minha nota em física"))
+
+    def test_creditos(self):
+        self.assertIn("atualizar o Júpiter", servico.responder_creditos())
+        servico._ler_e_guardar()
+        self.assertIn("Obrigatórios, 160 exigidos, e você tem 90 de aula e 12 de trabalho; Eletivos",
+                      servico.responder_creditos())
 
     def test_tela_ilegivel_nao_apaga_o_que_sabia(self):
         servico._ler_e_guardar()

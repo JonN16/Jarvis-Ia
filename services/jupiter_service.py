@@ -12,7 +12,7 @@ import threading
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from services.jupiter_leitura import achar_siglas, ler_aulas, ler_notas, notas_novas, sem_acento
+from services.jupiter_leitura import achar_siglas, ler_aulas, ler_creditos, ler_notas, notas_novas, sem_acento
 from services.jupiter_site import ErroJupiter, ler_site
 
 # Fora da pasta do projeto, para os dados nunca irem para o GitHub nem para o OneDrive
@@ -72,6 +72,7 @@ def _ler_e_guardar(diagnostico=False) -> str:
             _salvar_diagnostico(lido["estrutura"])
 
     aulas, notas = ler_aulas(lido["grade"]), ler_notas(lido["notas"])
+    creditos = ler_creditos(lido["notas"])
     novas = notas_novas(antes.get("notas"), notas)
     agora = datetime.now().isoformat(timespec="minutes")
     dados = {**antes, "nomes": {**nomes, **lido["nomes"]}, "tentativa_em": agora}
@@ -80,13 +81,17 @@ def _ler_e_guardar(diagnostico=False) -> str:
         dados.update(aulas=aulas, aulas_em=agora)
     if notas is not None:
         dados.update(notas=notas, notas_em=agora, novas=novas)
+    if creditos is not None:
+        dados.update(creditos=creditos, creditos_em=agora)
     _salvar(dados)
 
-    if aulas is None and notas is None:
+    if aulas is None and notas is None and creditos is None:
         return "Entrei no Júpiter, mas não consegui ler suas aulas nem suas notas."
     partes = ["Li o Júpiter."]
     if aulas is None:
         partes.append("Não consegui ler sua grade horária.")
+    if creditos is None:
+        partes.append("Não consegui ler seus créditos.")
     if notas is None:
         partes.append("Ainda não consigo ler suas notas.")
     if novas:
@@ -211,6 +216,19 @@ def responder_notas(comando: str) -> str:
     return f"{leitura}: {_listar_notas([n for n in com_nota if n['periodo'] == ultimo], dados)}"
 
 
+def responder_creditos() -> str:
+    dados = _carregar()
+    creditos = dados.get("creditos")
+    if creditos is None:
+        if dados.get("tentativa_em"):
+            return "Ainda não consegui ler seus créditos no Júpiter."
+        return f"Ainda não li seus créditos. {_PEDIR}"
+    # Diz os números da tela; a subtração espera saber se "exigidos" soma aula e trabalho
+    partes = [f"{c['tipo']}, {c['exigidos']} exigidos, e você tem {c['aula']} de aula e {c['trabalho']} de trabalho"
+              for c in creditos]
+    return f"Na leitura de {_quando(dados['creditos_em'])}, seus créditos eram: {'; '.join(partes)}."
+
+
 def responder(pedido: str, comando: str, avisar) -> str:
     """pedido vem de core.jupiter_comandos.interpretar"""
     if pedido == "atualizar":
@@ -219,7 +237,9 @@ def responder(pedido: str, comando: str, avisar) -> str:
         return responder_aulas(comando)
     if pedido == "notas":
         return responder_notas(comando)
-    return "Ainda não sei ler essa parte do Júpiter. Por enquanto, sei das suas aulas e das suas notas."
+    if pedido == "creditos":
+        return responder_creditos()
+    return "Ainda não sei ler essa parte do Júpiter. Por enquanto, sei das suas aulas, notas e créditos."
 
 
 def main() -> int:

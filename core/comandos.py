@@ -43,8 +43,9 @@ COMANDOS = [
     ("voltar a uma música ou playlist pedida antes e corrigir um pedido que saiu errado",
      ["volta para a música que eu pedi", "volta para a playlist anterior", "não foi essa música que eu pedi",
       "não foi isso que eu pedi", "quais músicas eu pedi"]),
-    ("ler o JúpiterWeb da USP e responder sobre aulas e notas",
-     ["atualizar o Júpiter", "quais minhas aulas amanhã", "saiu nota nova", "quais minhas notas"]),
+    ("ler o JúpiterWeb da USP e responder sobre aulas, notas e créditos",
+     ["atualizar o Júpiter", "quais minhas aulas amanhã", "saiu nota nova", "quais minhas notas",
+      "quantos créditos faltam para formar"]),
     ("encerrar o Jarvis", ["encerrar"]),
 ]
 

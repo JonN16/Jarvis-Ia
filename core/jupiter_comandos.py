@@ -22,8 +22,8 @@ _PEDIDOS = [
               r" (?:notas? novas?|novas? notas?|notas?)"
               r"|(?:quais|qual)(?: (?:sao|foi|foram|e))?(?: as| a)? minhas? notas?|minhas notas"
               r"|quanto (?:eu )?tirei)(?: (?:em|de|da|do) .{2,60}?)?"),
-    ("outros", r"quantos creditos .*\b(?:falta\w*|tenho|fiz|formar)\b.*"
-               r"|(?:quando (?:e|comeca|abre|termina|acaba)|qual(?: e)?)(?: o| a)*"
+    ("creditos", r"quantos creditos .*\b(?:falta\w*|tenho|fiz|formar)\b.*|(?:quais )?meus creditos"),
+    ("outros", r"(?:quando (?:e|comeca|abre|termina|acaba)|qual(?: e)?)(?: o| a)*"
                r"(?: (?:prazo|periodo|data)(?: (?:de|da|para))?(?: a)?)? matricula(?: .*)?"
                r"|.*\bmeus? requerimentos?\b.*"),
 ]
@@ -32,7 +32,7 @@ _RE_OUTRO_ASSUNTO = re.compile(r"\b(?:obsidian|google|youtube|spotify|site|pesqu
 
 
 def interpretar(comando: str) -> str | None:
-    """"atualizar", "aulas", "notas", "outros" (ainda sem leitura) ou None se não é sobre a faculdade"""
+    """"atualizar", "aulas", "notas", "creditos", "outros" (ainda sem leitura) ou None se não é sobre a faculdade"""
     texto = " ".join(re.sub(r"[^\w\s]", " ", sem_acento(comando)).split())
     if _RE_OUTRO_ASSUNTO.search(texto):
         return None
