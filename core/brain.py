@@ -786,6 +786,9 @@ def processar_comando(comando):
         return {"acao": "falar", "parametro": "", "resposta": "Música anterior"}
 
     # ── 9. APLICATIVOS ────────────────────────────────────────────────
+    # Antes do VS Code, que atende qualquer frase com "code"
+    if extrair_app(comando_lower) == "Claude Code":
+        return _abrir_e_avisar("claude code", "Claude Code")
     if "discord" in comando_lower:
         return _abrir_e_avisar("discord", "Discord")
     if any(w in comando_lower for w in ["chrome", "navegador", "browser"]):

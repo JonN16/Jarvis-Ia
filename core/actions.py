@@ -1,5 +1,5 @@
 import webbrowser
-from core.comandos import avisar_nao_encontrado
+from core.comandos import avisar_nao_encontrado, corrigir_nome_app
 from core.voice import falar
 from services.app_finder import abrir_app
 from services.gemini_service import corrigir_ultima_resposta
@@ -23,6 +23,8 @@ def executar(resultado):
     falha = None
 
     try:
+        if acao == "abrir_app":
+            parametro = corrigir_nome_app(parametro)
         if acao == "abrir_app" and not abrir_app(parametro):
             falha = avisar_nao_encontrado(parametro or "o aplicativo")
         elif acao == "abrir_site" and not _abrir_site(parametro):

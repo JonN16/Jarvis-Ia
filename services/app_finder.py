@@ -1,6 +1,8 @@
 """
 App Finder - Abre aplicativos pelo nome.
-Ordem de busca: apps do scanner (config.APPS) → PATH → Menu Iniciar.
+Ordem de busca: apps do scanner (config.APPS) → Menu Iniciar → PATH.
+O PATH fica por último porque pode ter um programa de terminal com o mesmo nome
+do aplicativo, como "claude".
 """
 
 import json
@@ -20,9 +22,10 @@ _OUTRO_NOME = {
     "bloco de notas": "notepad",
     "paint": "mspaint",
     "vscode": "visual studio code",
-    # O reconhecimento de voz em português escreve "Claude" assim
-    "cloud": "claude",
 }
+
+# Programas de terminal: ficam só no PATH, com um comando diferente do nome
+_DE_TERMINAL = {"claude code": "claude"}
 
 # Menu Iniciar em memória: {nome: AppID}. Carregado na primeira vez que faz falta
 _menu_iniciar: dict | None = None
@@ -111,9 +114,11 @@ def abrir_app(nome: str) -> bool:
 
     buscas = [
         ("scanner", lambda n: _procurar(n, APPS)),
-        ("PATH", lambda n: shutil.which(n) or shutil.which(n.replace(" ", ""))),
         ("Menu Iniciar", lambda n: _procurar(n, _listar_menu_iniciar())),
+        ("PATH", lambda n: shutil.which(n) or shutil.which(n.replace(" ", ""))),
     ]
+    if nome_norm in _DE_TERMINAL:
+        buscas, nomes = buscas[-1:], [_DE_TERMINAL[nome_norm]]
     for origem, buscar in buscas:
         for tentativa in nomes:
             alvo = buscar(tentativa)
