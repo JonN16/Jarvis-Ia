@@ -131,7 +131,9 @@ _RE_DEPOIS_DO_NOME = re.compile(r"(?:[\s,]+(?:por favor|pra mim|para mim|aí|ago
 _RE_TOCAR = re.compile(
     r"(?:jarvis,? )?(?:por favor,? )?(?:(?:você )?(?:pode|consegue) |eu quero |quero |queria )?"
     r"(?!.*\b(?:fila|youtube|vídeo|alarme|campainha)\b)"
-    rf"(?:(?:tocar|toca|toque)\b|(?:{_VERBOS_TOCAR}) (?:uma |a |umas |minha |a minha )?(?:m[úu]sicas?|playlist)\b)"
+    rf"(?:(?:tocar|toca|toque)\b|(?:{_VERBOS_TOCAR}) (?:uma |a |umas |minha |a minha )?(?:m[úu]sicas?|playlist)\b"
+    # "playlist treino", sem verbo
+    r"|(?:a |minha |a minha )?playlist \w)"
 )
 
 
@@ -729,7 +731,7 @@ def processar_comando(comando):
     pede_para_tocar = _RE_TOCAR.match(comando_lower)
     if "spotify" in comando_lower or pede_para_tocar:
         # O nome da música pode ter palavras como "voltar" ou "parar"
-        nome = extrair_musica(comando) if pede_para_tocar else None
+        nome = (extrair_nome_playlist(comando) or extrair_musica(comando)) if pede_para_tocar else None
         if nome and not re.match(r"(?:próxima|proxima|anterior)\b", nome):
             acao, parametro = None, None
         else:
