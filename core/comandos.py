@@ -1,0 +1,81 @@
+"""
+O que o Jarvis sabe fazer, para a IA explicar sem inventar nem esquecer nada,
+e a leitura dos pedidos de abrir aplicativos.
+"""
+
+import re
+
+# (o que faz, frases que funcionam). tests/test_abrir_apps.py confere se
+# processar_comando reconhece cada frase: ao criar um comando, inclua-o aqui.
+COMANDOS = [
+    ("abrir aplicativos do computador", ["abrir discord", "abrir calculadora"]),
+    ("fechar aplicativos", ["fechar chrome"]),
+    ("mandar mensagem no WhatsApp e abrir o WhatsApp",
+     ["manda mensagem para Ana dizendo que já cheguei", "abrir whatsapp"]),
+    ("tocar e controlar música no Spotify, se a conta estiver configurada",
+     ["tocar Legião Urbana no spotify", "pausar spotify", "próxima no spotify"]),
+    ("controlar a música que está tocando", ["pausar música", "próxima música"]),
+    ("abrir sites e pesquisar no Google", ["abrir site youtube", "pesquisar no google receita de bolo"]),
+    ("ajustar o volume e o brilho", ["aumentar volume", "volume para 50", "diminuir brilho"]),
+    ("tirar print da tela", ["tirar print da tela"]),
+    ("dizer a hora, a data e o estado do computador", ["que horas são", "status do sistema"]),
+    ("organizar janelas",
+     ["minimizar steam", "maximizar steam", "alternar janela", "quais apps estão abertos"]),
+    ("abrir as configurações e o gerenciador de tarefas do Windows",
+     ["abrir configurações", "gerenciador de tarefas"]),
+    ("bloquear, suspender, reiniciar ou desligar o computador",
+     ["bloquear tela", "suspender", "reiniciar o computador", "desligar o computador"]),
+    ("guardar informações e lembrar delas",
+     ["lembre que meu aniversário é em maio", "o que você sabe sobre mim"]),
+    ("criar e buscar notas no Obsidian",
+     ["obsidian criar nota compras", "obsidian buscar receitas"]),
+    ("encerrar o Jarvis", ["encerrar"]),
+]
+
+
+def descrever_comandos() -> str:
+    return "\n".join(
+        f"- {o_que_faz}: " + ", ".join(f'"{frase}"' for frase in frases)
+        for o_que_faz, frases in COMANDOS
+    )
+
+
+# "iniciar" e "executar" só contam com "aplicativo" ou parecido, porque também
+# aparecem em frases como "iniciar uma conversa"
+_TIPO = r"(?:aplicativo|aplicação|app|programa|jogo)"
+_PEDIDO_ABRIR = re.compile(
+    r"(?:jarvis )?(?:por favor )?(?:(?:você )?(?:pode|consegue) |quero )?"
+    rf"(?:(?:abrir|abre|abra)(?: (?:o|a|os|as))?(?: {_TIPO}(?: (?:do|da|de))?)?"
+    rf"|(?:iniciar|inicia|inicie|executar|executa|execute)(?: o)? {_TIPO}(?: (?:do|da|de))?)"
+    r" (?P<nome>.+?)"
+    r"(?: (?:por favor|(?:para|pra) mim|agora))*"
+)
+_NAO_SAO_APPS = {"site", "página", "pasta", "arquivo", "nota", "aba", "janela"}
+
+
+# O reconhecimento de voz em português escreve "Claude" como "cloud"
+_NOMES_CORRETOS = {
+    "cloud": "Claude", "claude": "Claude",
+    "cloud code": "Claude Code", "claude code": "Claude Code",
+}
+
+
+def corrigir_nome_app(nome: str) -> str:
+    return _NOMES_CORRETOS.get(" ".join(nome.lower().split()), nome)
+
+
+def extrair_app(comando: str) -> str | None:
+    """Nome do app quando a frase inteira é um pedido para abrir algo"""
+    texto = " ".join(re.sub(r"[.,!?]", " ", comando.lower()).split())
+    pedido = _PEDIDO_ABRIR.fullmatch(texto)
+    if not pedido:
+        return None
+    palavras = pedido["nome"].split()
+    # Frases longas costumam pedir mais do que abrir um app
+    if len(palavras) > 5 or _NAO_SAO_APPS & set(palavras):
+        return None
+    return corrigir_nome_app(pedido["nome"])
+
+
+def avisar_nao_encontrado(nome: str) -> str:
+    return f"Não consegui abrir {nome}. Não encontrei esse aplicativo no computador."
