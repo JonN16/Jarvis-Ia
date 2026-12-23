@@ -1,7 +1,7 @@
 """
 Testes do encerramento do Jarvis com serviços simulados.
 
-Rodam em qualquer sistema, sem microfone, voz, teclado ou Ollama:
+Rodam em qualquer sistema, sem microfone, voz, teclado ou Claude:
     python -m unittest discover tests
 """
 
@@ -21,7 +21,7 @@ _SIMULADOS = [
     "config", "services.app_finder", "services.spotify_service",
     "services.obsidian_service", "services.system_service",
     "services.windows_service", "services.whatsapp_service",
-    "services.ollama_service", "ui.interface", "core.wake_word",
+    "services.claude_service", "ui.interface", "core.wake_word",
 ]
 _REAIS = ["main", "core.actions", "core.ativacao", "core.brain", "core.listener", "core.voice", "core.memory"]
 
@@ -73,8 +73,8 @@ class TesteEncerrar(unittest.TestCase):
         self.teclas = {}
         self.mocks["keyboard"].add_hotkey.side_effect = self.teclas.__setitem__
 
-        for alvo in ("salvar_historico_disco", "verificar_ollama"):
-            p = patch.object(self.main, alvo, return_value=True)
+        for alvo in ("salvar_historico_disco", "verificar_claude"):
+            p = patch.object(self.main, alvo, return_value=None)
             p.start()
             self.addCleanup(p.stop)
         # Aqui main() roda fora da thread principal, onde signal não funciona
@@ -122,7 +122,7 @@ class TesteEncerrar(unittest.TestCase):
 
     def test_encerrar_decidido_pela_ia_fecha(self):
         app = self._iniciar()
-        self.mocks["services.ollama_service"].pensar.return_value = {
+        self.mocks["services.claude_service"].pensar.return_value = {
             "acao": "encerrar", "parametro": "", "resposta": "Certo."}
         with patch.object(self.main, "obter_contexto_obsidian", return_value=""):
             self._dizer("vamos parar por hoje")

@@ -1,11 +1,11 @@
 # Jarvis Professional AI Assistant
 
-Um assistente de voz profissional baseado em Python com IA local usando Ollama.
+Um assistente de voz profissional baseado em Python que conversa usando o Claude, da Anthropic.
 
 ## 🎯 Características
 
 - ✅ Voz offline com pyttsx3
-- ✅ IA local com Ollama (llama3.2:3b)
+- ✅ Conversa com o Claude pela API da Anthropic
 - ✅ Reconhecimento de voz em português
 - ✅ Estrutura modular e profissional
 - ✅ Comandos rápidos (sem IA)
@@ -37,7 +37,7 @@ jarvis_projeto/
 │   └── actions.py        # Execução de ações
 │
 ├── services/
-│   ├── ollama_service.py # Integração com Ollama
+│   ├── claude_service.py # Integração com o Claude
 │   ├── app_finder.py     # Localização de aplicativos
 │   ├── spotify_service.py # Integração com Spotify
 │   ├── whatsapp_service.py # Automação do WhatsApp Desktop
@@ -63,16 +63,13 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Instalar Ollama
-
-1. Baixe em: https://ollama.com/
-2. Instale e execute em um terminal separado:
+### 3. Configurar o acesso ao Claude
 
 ```bash
-ollama run llama3.2:3b
+ant auth login   # ou defina ANTHROPIC_API_KEY. ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
-**IMPORTANTE:** Mantenha o terminal do Ollama aberto enquanto usa o Jarvis.
+A API é paga conforme o uso. O passo a passo da chave no Windows e os custos estão em [INSTALAR.md](INSTALAR.md). Sem acesso ao Claude, só os comandos rápidos funcionam.
 
 ### 4. Executar o Jarvis
 
@@ -96,6 +93,8 @@ O botão **Parar** fecha o microfone até o próximo F9 ou Iniciar. Se um comand
 
 Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita.
 
+Quando a fala não é um comando rápido, o texto vai para o Claude, da Anthropic, pela internet. Vão junto as últimas falas da conversa, inclusive os comandos rápidos, e as notas aprendidas no Obsidian que tenham relação com a pergunta. Dizer "esquece tudo" apaga o histórico da conversa, mas não as notas.
+
 ## ⚙️ Configurações
 
 Edite `config.py` para personalizar:
@@ -104,7 +103,8 @@ Edite `config.py` para personalizar:
 WAKE_WORD = "hey jarvis"    # Frase de ativação (modelo do openWakeWord)
 WAKE_WORD_SENSIBILIDADE = 0.5  # Menor = ativa com mais facilidade
 VOICE_RATE = 190            # Velocidade da voz
-MODEL_NAME = "llama3.2:3b"  # Modelo Ollama
+MODEL_NAME = "claude-opus-5-6"  # Modelo do Claude
+MODEL_EFFORT = "low"        # Quanto ele pensa antes de responder
 LANGUAGE = "pt-BR"          # Idioma
 ```
 
@@ -112,7 +112,7 @@ LANGUAGE = "pt-BR"          # Idioma
 
 - **speech_recognition** - Reconhecimento de voz
 - **pyttsx3** - Síntese de voz
-- **requests** - HTTP para Ollama
+- **anthropic** - API do Claude
 - **customtkinter** - Interface gráfica
 - **openwakeword** - Detecção de "hey jarvis" (os modelos prontos só permitem uso não comercial)
 - **psutil** - Informações do sistema
@@ -128,7 +128,7 @@ LANGUAGE = "pt-BR"          # Idioma
 1. Esperar "hey jarvis", F9 ou o botão Iniciar
 2. Ouvir comando do usuário
 3. Tentar processar como comando rápido (sem IA)
-4. Se não for comando rápido, consultar Ollama
+4. Se não for comando rápido, consultar o Claude
 5. Executar ação retornada pela IA
 6. Repitir
 ```
@@ -145,16 +145,16 @@ LANGUAGE = "pt-BR"          # Idioma
 - [x] Ativação por voz ("hey jarvis")
 - [ ] Whisper offline (detecção de som)
 - [ ] RAG (Retrieval Augmented Generation)
-- [ ] Múltiplos modelos Ollama
 - [ ] Banco de dados para memória
 - [ ] Interface 3D futurista
 - [ ] Integração com assistentes (Home Assistant)
 
 ## 🐛 Troubleshooting
 
-### Erro: "Não consegui conectar ao Ollama"
-- Verifique se `ollama run llama3.2:3b` está ativo em outro terminal
-- Tente acessar: http://localhost:11434
+### O Jarvis diz que só os comandos rápidos funcionam
+- Ele fala o motivo logo em seguida: chave, créditos ou internet
+- Confira a variável `ANTHROPIC_API_KEY` e abra o terminal de novo depois de mudá-la
+- Veja os créditos em https://platform.claude.com/spending/billing
 
 ### Erro: "Não entendi o que você disse"
 - Verifique o microfone
@@ -175,7 +175,7 @@ LANGUAGE = "pt-BR"          # Idioma
 
 Este projeto é um ótimo exemplo de:
 - Arquitetura de software modular
-- Integração de IA local
+- Integração com IA
 - Automação do Windows
 - Processamento de voz
 - Design de sistemas
@@ -188,4 +188,4 @@ Projeto pessoal - Livre para usar e modificar.
 
 ---
 
-**Desenvolvido com ❤️ usando Python, Ollama e CustomTkinter**
+**Desenvolvido com ❤️ usando Python, Claude e CustomTkinter**

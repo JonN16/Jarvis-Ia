@@ -41,8 +41,8 @@
                │          │
                │          ▼
                │   ┌──────────────────────┐
-               │   │services/ollama_service
-               │   │   (Ollama LLM)       │
+               │   │services/claude_service
+               │   │   (Claude, na nuvem) │
                │   │                      │
                │   │ - Envia prompt       │
                │   │ - Aguarda resposta   │
@@ -93,7 +93,7 @@ def ciclo_de_comando():
     comando = ouvir()                      # listener.py
     resultado = processar_comando(comando) # brain.py
     if not resultado:
-        resultado = pensar(comando)        # ollama_service.py
+        resultado = pensar(comando)        # claude_service.py
     executar(resultado)                    # actions.py
 ```
 
@@ -140,7 +140,7 @@ def falar(texto):
 def processar_comando(comando):
     # Retorna ação se for comando rápido
     # Se não for reconhecido, retorna None
-    # → main.py envia para Ollama
+    # → main.py envia para o Claude
 ```
 
 **Vantagem:** Instantâneo, sem latência, sem servidor
@@ -171,19 +171,18 @@ def executar(resultado):
 
 ### 🔌 services/ (Integrações)
 
-#### `ollama_service.py` - IA LOCAL
-**Responsabilidade:** Comunicar com Ollama
+#### `claude_service.py` - CONVERSA COM O CLAUDE
+**Responsabilidade:** Consultar a API da Anthropic
 
 ```python
 def pensar(comando):
-    # 1. Monta prompt JSON
-    # 2. Envia para Ollama (localhost:11434)
-    # 3. Recebe resposta
-    # 4. Parse JSON
-    # 5. Retorna ação estruturada
+    # 1. Junta histórico, data e memória do Obsidian
+    # 2. Envia para a API do Claude
+    # 3. Recebe um JSON no formato exigido (acao, parametro, resposta)
+    # 4. Se algo falhar, retorna uma frase que explica o motivo
 ```
 
-**Requisitos:** Ollama rodando em terminal separado
+**Requisitos:** internet e `ANTHROPIC_API_KEY`. Sem eles, os comandos rápidos continuam funcionando.
 
 #### `app_finder.py` - FINDER DE APPS
 **Responsabilidade:** Localizar e abrir aplicativos
@@ -232,8 +231,8 @@ class JarvisInterface:
 Todos os valores customizáveis em um único lugar:
 
 ```python
-OLLAMA_URL = "http://localhost:11434/api/generate"
-MODEL_NAME = "llama3.2:3b"
+MODEL_NAME = "claude-opus-5-6"
+MODEL_EFFORT = "low"
 VOICE_RATE = 190
 WAKE_WORD = "hey jarvis"
 WAKE_WORD_SENSIBILIDADE = 0.5
@@ -269,9 +268,9 @@ Usuário: "hey jarvis" → "qual é sua cor favorita?"
               ↓
         brain.py não reconhece → None
               ↓
-        ollama_service.py conecta (localhost:11434)
+        claude_service.py conecta à API
               ↓
-        Ollama processa com llama3.2:3b
+        Claude processa
               ↓
         Retorna: {acao: "falar", resposta: "..."}
               ↓
@@ -285,9 +284,9 @@ Usuário: "hey jarvis" → "qual é sua cor favorita?"
 ### Cenário 3: Erro de Conexão
 
 ```
-ollama_service.py tenta conectar
+claude_service.py tenta conectar
               ↓
-        ConnectionError capturado
+        Erro da API capturado
               ↓
         Retorna resposta de erro
               ↓
@@ -339,24 +338,15 @@ Overhead:
 - Com IA: Rede + processamento + parse JSON
 ```
 
-### Por que usar Ollama em vez de API Online?
+### Por que usar a API do Claude em vez de IA local?
 ```
 Vantagens:
-- ✅ Offline (sem internet)
-- ✅ Privacidade (roda local)
-- ✅ Sem custo API
-- ✅ Rápido (GPU se tiver)
-- ❌ Requer Ollama rodando
-- ❌ Mais lento que APIs
-```
-
-### Por que JSON para comunicação Ollama?
-```
-Razões:
-- Estruturado
-- Fácil de parse
-- Padrão de API
-- Extensível
+- ✅ Respostas melhores que as de um modelo pequeno local
+- ✅ Nada pesado para instalar ou manter aberto
+- ✅ O formato JSON da resposta é garantido pela API
+- ❌ Requer internet e uma chave
+- ❌ Cada pergunta custa um pouco
+- ❌ O texto da conversa sai do computador
 ```
 
 ---
@@ -401,10 +391,10 @@ texto = ouvir()
 print(texto)
 ```
 
-### Teste de Ollama
+### Teste do Claude
 ```python
-# Testar conexão com Ollama
-from services.ollama_service import pensar
+# Testar conexão com o Claude
+from services.claude_service import pensar
 resultado = pensar("qual é 2+2?")
 print(resultado)
 ```
@@ -433,7 +423,7 @@ Todos os prints vão para console com [tags]:
 
 ### Testar Offline
 ```python
-# Mock Ollama response
+# Simula uma resposta do Claude
 resultado = {
     "acao": "falar",
     "parametro": "",

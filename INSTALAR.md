@@ -2,21 +2,33 @@
 
 ## O Que Você Precisa Instalar
 
-### 1️⃣ OLLAMA (OBRIGATÓRIO!)
+### 1️⃣ CHAVE DA API DO CLAUDE
 
-**O que é?** Inteligência Artificial que roda no seu computador (offline).
+**O que é?** O Claude é a IA que responde quando a fala não é um comando rápido. Ele roda na internet, e o uso da API é pago.
 
-**Passo a passo:**
+1. Entre em https://platform.claude.com/ e crie uma conta. Ela é separada da conta do claude.ai.
+2. Coloque créditos em https://platform.claude.com/spending/billing (mínimo de US$ 5). Se você assina o Max, Ultra ou Team, o plano inclui créditos mensais de API, que você ativa no claude.ai em **Settings > Billing**. Os planos Free e Pro não incluem.
+3. Crie uma chave em https://platform.claude.com/keys/api-keys e copie.
+4. No menu Iniciar do Windows, procure **"Editar as variáveis de ambiente para sua conta"**. Em "Variáveis de usuário", clique em **Novo**:
+   - Nome: `ANTHROPIC_API_KEY`
+   - Valor: a chave copiada
+5. Feche e abra de novo o terminal.
 
-1. Baixe em: https://ollama.com/
-2. Abra o instalador e siga as instruções
-3. Após instalar, **abra um terminal novo** e execute:
+A chave dá acesso aos seus créditos: não mande para ninguém, nem coloque no código. Também funciona no arquivo `.env`, mas, se a pasta do projeto estiver no OneDrive, o arquivo vai junto para a nuvem.
 
-```bash
-ollama run llama3.2:3b
-```
+Se você usa a ferramenta [`ant`](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart) da Anthropic, pode rodar `ant auth login` em vez de criar uma chave.
 
-**⚠️ IMPORTANTE:** Este terminal deve **FICAR ABERTO** enquanto você usa o Jarvis!
+#### Quanto custa
+
+Estimativa para uma pergunta com o histórico da conversa cheio (cerca de 1.500 tokens de entrada e 250 de saída). Os comandos rápidos não custam nada.
+
+| Modelo (`MODEL_NAME` em `config.py`) | Preço por milhão de tokens (entrada / saída) | Por pergunta | Com US$ 5 |
+|---|---|---|---|
+| `claude-opus-5-6` (padrão, o mais capaz) | US$ 4 / US$ 20 | ~US$ 0,011 | ~450 perguntas |
+| `claude-sonnet-5-6` | US$ 2 / US$ 10 | ~US$ 0,0055 | ~900 perguntas |
+| `claude-haiku-5-5` (o mais barato) | US$ 0,10 / US$ 0,50 | ~US$ 0,0003 | ~18.000 perguntas |
+
+Preços de dezembro de 2026. Confira os atuais em https://platform.claude.com/docs/en/about-claude/pricing.
 
 ---
 
@@ -50,16 +62,16 @@ pip install -r requirements.txt --no-cache-dir
 | Item | Mínimo | Recomendado |
 |------|--------|-------------|
 | **RAM** | 4 GB | 8 GB |
-| **Disco** | 5 GB livres | 10 GB livres |
+| **Disco** | 1 GB livre | 2 GB livres |
+| **Internet** | Obrigatória | Obrigatória |
 | **Processador** | Qualquer um | Atual |
-| **GPU** | Não precisa | Nvidia/AMD (opcional) |
 
 ---
 
 ## Checklist Antes de Rodar
 
-- [ ] Ollama instalado?
-- [ ] Terminal do Ollama aberto (`ollama run llama3.2:3b`)?
+- [ ] Python 3.10 ou mais novo?
+- [ ] `ANTHROPIC_API_KEY` configurada?
 - [ ] venv ativado (`venv\Scripts\activate`)?
 - [ ] Dependências instaladas (`pip install -r requirements.txt`)?
 - [ ] Microfone do computador conectado?
@@ -69,22 +81,9 @@ pip install -r requirements.txt --no-cache-dir
 
 ## Como Rodar o Jarvis
 
-### Terminal 1: Ativar Ambiente
-
 ```bash
 cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
 venv\Scripts\activate
-```
-
-### Terminal 2: Rodar Ollama (Deixar aberto!)
-
-```bash
-ollama run llama3.2:3b
-```
-
-### Terminal 3: Rodar Jarvis
-
-```bash
 python main.py
 ```
 
@@ -99,12 +98,11 @@ Jarvis
 ├── SpeechRecognition (Ouve - converte voz em texto)
 ├── openwakeword (Detecta "hey jarvis" no computador)
 ├── customtkinter (Interface - tela bonita)
-├── requests (Comunica com Ollama)
+├── anthropic (Comunica com o Claude)
 ├── psutil (Info do sistema)
 ├── keyboard (Controla teclado)
 ├── pyautogui (Controla mouse)
-└── Ollama (IA Local)
-    └── llama3.2:3b (Modelo de IA)
+└── Claude (IA, pela internet)
 ```
 
 ---
@@ -115,9 +113,7 @@ Jarvis
 |-----------|---------|
 | Python + venv | ~500 MB |
 | Dependências | ~300 MB |
-| Ollama | ~2 GB |
-| Modelo llama3.2:3b | ~2 GB |
-| **TOTAL** | **~4.8 GB** |
+| **TOTAL** | **~800 MB** |
 
 ---
 
@@ -138,7 +134,9 @@ Diga "**hey jarvis**" (pronúncia em inglês) ou aperte **F9**, espere ele respo
 
 | Problema | Solução |
 |----------|---------|
-| "Não consegui conectar ao Ollama" | Verifique se `ollama run llama3.2:3b` está rodando |
+| "Falta configurar a chave" | Crie a variável `ANTHROPIC_API_KEY` (passo 1) e abra o terminal de novo |
+| "Os créditos acabaram" | Adicione créditos em https://platform.claude.com/spending/billing |
+| "Não consegui conectar ao Claude" | Verifique a internet |
 | "Não entendi o que você disse" | Fale mais devagar e claro |
 | Sem som | Verifique volume do Windows |
 | Sem reconhecimento | Teste microfone nas configurações do Windows |
@@ -152,7 +150,7 @@ Diga "**hey jarvis**" (pronúncia em inglês) ou aperte **F9**, espere ele respo
 - **config.py** - Configurações do Jarvis
 - **requirements.txt** - Lista de dependências
 - **core/** - Cérebro do Jarvis
-- **services/** - Integrações (Ollama, apps)
+- **services/** - Integrações (Claude, apps)
 - **ui/** - Interface gráfica
 
 ---
@@ -169,8 +167,6 @@ Quando tudo estiver funcionando:
 
 ## 💡 Dicas Importantes
 
-- ✅ Use 3 terminais simultaneamente (venv + Ollama + Jarvis)
-- ✅ Deixe Ollama sempre aberto
 - ✅ Se vir erro de distutils → instale `pip install setuptools`
 - ✅ Se PyAudio falhar → tente `pip install pyaudio==0.2.14`
 - ✅ ESC, fechar a janela ou Ctrl+C no terminal para parar o Jarvis
@@ -181,14 +177,8 @@ Quando tudo estiver funcionando:
 ## 📞 Resumo Rápido
 
 ```bash
-# TERMINAL 1
 cd c:\Users\joaoe\OneDrive\Área de Trabalho\programação\jarvis_projeto
 venv\Scripts\activate
-
-# TERMINAL 2
-ollama run llama3.2:3b
-
-# TERMINAL 3
 python main.py
 ```
 

@@ -13,16 +13,11 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## PASSO 2: Iniciar Ollama (Abrir NOVO Terminal)
+## PASSO 2: Configurar a Chave do Claude (uma única vez)
 
-```bash
-# Em um terminal NOVO e separado:
-ollama run llama3.2:3b
-```
+Crie uma chave em https://platform.claude.com/keys/api-keys e salve na variável de ambiente `ANTHROPIC_API_KEY`. O passo a passo e os custos estão em [INSTALAR.md](INSTALAR.md).
 
-**⚠️ DEIXE ESTE TERMINAL ABERTO ENQUANTO USA JARVIS**
-
-## PASSO 3: Rodar Jarvis (Terceiro Terminal)
+## PASSO 3: Rodar Jarvis
 
 ```bash
 # Volta para a pasta do projeto
@@ -59,7 +54,7 @@ Quando a janela mostrar "Diga 'hey jarvis' ou aperte F9", diga "**hey jarvis**" 
 ## ✅ Checklist de Problemas
 
 - [ ] Conseguiu instalar requirements.txt?
-- [ ] Ollama está rodando em terminal separado?
+- [ ] `ANTHROPIC_API_KEY` configurada?
 - [ ] Microfone funciona?
 - [ ] Consegue ouvir o Jarvis falar?
 - [ ] A janela muda para "Ouvindo..." quando você diz "hey jarvis"?
@@ -68,7 +63,8 @@ Quando a janela mostrar "Diga 'hey jarvis' ou aperte F9", diga "**hey jarvis**" 
 
 | Problema | Solução |
 |----------|---------|
-| "Não consegui conectar ao Ollama" | Abra novo terminal e rode `ollama run llama3.2:3b` |
+| "Falta configurar a chave" | Configure `ANTHROPIC_API_KEY` e abra o terminal de novo |
+| "Não consegui conectar ao Claude" | Verifique a internet |
 | "Não entendi o que você disse" | Fale mais devagar e claro |
 | ImportError (módulo não encontrado) | Execute `pip install -r requirements.txt` novamente |
 | "hey jarvis" não ativa | Use F9, ou diminua `WAKE_WORD_SENSIBILIDADE` em `config.py` |
@@ -111,18 +107,14 @@ jarvis_projeto/
 ## 💡 Dicas
 
 - Use ESC, feche a janela ou use `CTRL+C` no terminal para parar o Jarvis a qualquer momento
-- Mantenha 3 terminais abertos: venv + Ollama + Jarvis
-- O Ollama consome bastante RAM (depende da máquina)
-- Primeira execução do modelo é mais lenta
-- Comandos rápidos NÃO usam IA (mais rápidos e eficientes)
+- Comandos rápidos NÃO usam IA: são mais rápidos e não gastam créditos
 
 ## 📞 Suporte
 
 Se tiver problemas:
 1. Verifique o README.md completo
 2. Veja o terminal para mensagens de erro
-3. Certifique-se que Ollama está rodando
-4. Restart do Ollama em caso de travamento
+3. Confira a chave e os créditos do Claude
 
 ---
 

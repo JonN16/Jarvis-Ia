@@ -1,13 +1,10 @@
-import subprocess
 import threading
-import psutil
 import signal
-import time
 import keyboard
 from core.listener import ouvir, reset_microphone
 from core.actions import executar
 from core.brain import processar_comando, obter_contexto_obsidian
-from services.ollama_service import pensar, adicionar_ao_historico, limpar_historico
+from services.claude_service import pensar, verificar_claude, adicionar_ao_historico, limpar_historico
 from services.whatsapp_service import controlar_whatsapp
 from core.voice import falar
 from core.memory import adicionar_historico as salvar_historico_disco
@@ -56,21 +53,6 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
 
     _limpar_estado()
     return None
-
-
-def verificar_ollama():
-    for proc in psutil.process_iter(['name']):
-        if proc.info['name'].lower() == "ollama app.exe":
-            print("[System] Ollama já está em execução.")
-            return True
-    print("[System] Ollama não detectado. Iniciando servidor...")
-    try:
-        subprocess.Popen(["ollama", "serve"], shell=True)
-        time.sleep(3)
-        return True
-    except Exception as e:
-        print(f"[Erro] Falha ao iniciar Ollama: {e}")
-        return False
 
 
 # Janela aberta por main(); None quando o ciclo roda sem ela
@@ -158,8 +140,8 @@ def ciclo_de_comando():
         else:
             print("[Info] Nenhum contexto relevante no Obsidian")
 
-        # ── Passo 3: Ollama ───────────────────────────────────────────
-        print("[Info] Consultando Ollama com contexto...")
+        # ── Passo 3: Claude ───────────────────────────────────────────
+        print("[Info] Consultando Claude com contexto...")
         resultado = pensar(comando, contexto_obsidian)
 
         # ── Passo 4: complementa com Obsidian se IA não soube ─────────
@@ -192,12 +174,13 @@ def main():
     print("  JARVIS - Professional AI Assistant")
     print("=" * 50)
 
-    if not verificar_ollama():
-        print("[Erro Crítico] Não foi possível conectar ao Ollama.")
-        return
-
+    # Sem o Claude, os comandos rápidos continuam funcionando
+    problema = verificar_claude()
     print("\n[Boot] Sistemas prontos.")
-    falar("Sistemas inicializados e Ollama conectado.")
+    if problema:
+        falar(f"Sistemas inicializados, mas só com os comandos rápidos. {problema}")
+    else:
+        falar("Sistemas inicializados e Claude conectado.")
 
     _encerrar.clear()
     ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status)

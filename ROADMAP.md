@@ -3,7 +3,7 @@
 ## 🎯 Fase 1: Estabilidade (ATUAL)
 - [x] Estrutura modular básica
 - [x] Reconhecimento de voz português
-- [x] Integração Ollama
+- [x] Integração com o Claude
 - [x] Comandos rápidos
 - [x] Sistema de memória
 - [ ] Testes unitários
@@ -105,7 +105,7 @@ def test_wake_word_detection():
 def test_command_parsing():
     pass
 
-def test_ollama_connection():
+def test_claude_connection():
     pass
 ```
 
@@ -134,15 +134,6 @@ def test_ollama_connection():
 pip install langchain
 pip install faiss-cpu
 pip install sentence-transformers
-```
-
-### Múltiplos Modelos Ollama
-```python
-MODELS = {
-    "llama3.2:3b": "conversão rápida",
-    "neural-chat": "chat avançado",
-    "orca-mini": "raciocínio lógico"
-}
 ```
 
 ### Fine-tuning Personalizado
@@ -202,7 +193,7 @@ MODELS = {
 
 ## 📚 Recursos Úteis
 
-- [Ollama Docs](https://github.com/ollama/ollama)
+- [Claude API Docs](https://platform.claude.com/docs/)
 - [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter)
 - [Speech Recognition Docs](https://pypi.org/project/SpeechRecognition/)
 - [LangChain](https://python.langchain.com/)
