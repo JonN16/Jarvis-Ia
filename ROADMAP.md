@@ -3,7 +3,7 @@
 ## 🎯 Fase 1: Estabilidade (ATUAL)
 - [x] Estrutura modular básica
 - [x] Reconhecimento de voz português
-- [x] Integração com o Claude
+- [x] Integração com o Gemini
 - [x] Comandos rápidos
 - [x] Sistema de memória
 - [ ] Testes unitários
@@ -105,7 +105,7 @@ def test_wake_word_detection():
 def test_command_parsing():
     pass
 
-def test_claude_connection():
+def test_gemini_connection():
     pass
 ```
 
@@ -193,7 +193,7 @@ pip install sentence-transformers
 
 ## 📚 Recursos Úteis
 
-- [Claude API Docs](https://platform.claude.com/docs/)
+- [Gemini API Docs](https://ai.google.dev/gemini-api/docs)
 - [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter)
 - [Speech Recognition Docs](https://pypi.org/project/SpeechRecognition/)
 - [LangChain](https://python.langchain.com/)

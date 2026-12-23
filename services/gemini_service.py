@@ -1,11 +1,13 @@
 import json
 
-import anthropic
+import httpx2
 from dotenv import load_dotenv
+from google import genai
+from google.genai import errors, types
 
-from config import MODEL_NAME, MODEL_EFFORT
+from config import MODEL_NAME
 
-# A chave fica em ANTHROPIC_API_KEY (variável do Windows ou arquivo .env)
+# A chave fica em GEMINI_API_KEY (variável do Windows ou arquivo .env)
 load_dotenv()
 
 SYSTEM_PROMPT = """
@@ -26,19 +28,16 @@ Você não tem acesso à internet: se a resposta depender de algo atual, avise.
 A memória do usuário, quando vier junto, só serve se tiver relação com o que ele disse.
 """
 
-# A API garante que a resposta siga este formato
+# Formato que a API exige da resposta
 _FORMATO = {
-    "type": "json_schema",
-    "schema": {
-        "type": "object",
-        "properties": {
-            "acao": {"type": "string", "enum": ["falar", "abrir_app", "abrir_site", "encerrar"]},
-            "parametro": {"type": "string"},
-            "resposta": {"type": "string"},
-        },
-        "required": ["acao", "parametro", "resposta"],
-        "additionalProperties": False,
+    "type": "object",
+    "properties": {
+        "acao": {"type": "string", "enum": ["falar", "abrir_app", "abrir_site", "encerrar"]},
+        "parametro": {"type": "string"},
+        "resposta": {"type": "string"},
     },
+    "required": ["acao", "parametro", "resposta"],
+    "additionalProperties": False,
 }
 
 # ------------------------------------------------------------------
@@ -61,7 +60,7 @@ def adicionar_ao_historico(role: str, content: str):
 def limpar_historico():
     """Limpa o histórico — use quando quiser 'esquece tudo' """
     _historico.clear()
-    print("[Claude] Histórico de conversa limpo.")
+    print("[Gemini] Histórico de conversa limpo.")
 
 
 def obter_historico() -> list:
@@ -83,8 +82,8 @@ def _data_atual() -> str:
 
 def _montar_mensagens(comando: str, contexto_obsidian: str = None) -> list:
     """Histórico da conversa seguido do comando atual, com data e memória"""
-    # A API recusa mensagens vazias, e a primeira precisa ser do usuário
-    mensagens = [dict(m) for m in _historico if (m["content"] or "").strip()]
+    mensagens = [m for m in _historico if (m["content"] or "").strip()]
+    # A conversa enviada precisa começar pelo usuário
     while mensagens and mensagens[0]["role"] != "user":
         mensagens.pop(0)
 
@@ -93,53 +92,57 @@ def _montar_mensagens(comando: str, contexto_obsidian: str = None) -> list:
     if contexto_obsidian:
         partes.append(f"[Memória do usuário]\n{contexto_obsidian}\n---")
     partes.append(comando)
-    mensagens.append({"role": "user", "content": "\n".join(partes)})
-    return mensagens
+
+    return [
+        types.Content(role="user" if papel == "user" else "model", parts=[types.Part(text=texto)])
+        for papel, texto in [(m["role"], m["content"]) for m in mensagens]
+        + [("user", "\n".join(partes))]
+    ]
 
 
 _cliente = None
 
 
-def _obter_cliente() -> anthropic.Anthropic:
+def _obter_cliente() -> genai.Client:
     global _cliente
     if _cliente is None:
         # Numa conversa por voz, é melhor avisar do erro do que esperar muito
-        _cliente = anthropic.Anthropic(timeout=20.0, max_retries=1)
+        _cliente = genai.Client(http_options=types.HttpOptions(
+            timeout=20_000,  # milissegundos
+            retry_options=types.HttpRetryOptions(
+                attempts=2, http_status_codes=[500, 502, 503, 504]),
+        ))
     return _cliente
 
 
 def _explicar_erro(erro: Exception) -> str:
     """Frase falada para cada tipo de falha; o detalhe vai para o terminal"""
-    print(f"[Claude] Erro: {erro}")
+    print(f"[Gemini] Erro: {erro}")
 
-    if isinstance(erro, anthropic.AuthenticationError):
-        return "A chave da API do Claude foi recusada. Confira se ela foi copiada inteira."
-    if isinstance(erro, anthropic.PermissionDeniedError):
-        return "A chave da API do Claude não tem permissão para usar este modelo."
-    if isinstance(erro, anthropic.NotFoundError):
-        return "O modelo do Claude definido na configuração não foi encontrado."
-    if isinstance(erro, anthropic.RateLimitError):
-        return "Atingi o limite de uso do Claude. Tente de novo daqui a pouco."
-    if isinstance(erro, anthropic.APIStatusError):
-        if erro.status_code == 402 or "credit balance" in str(erro).lower():
-            return "Os créditos da API do Claude acabaram. Adicione créditos no site da Anthropic."
-        if erro.status_code >= 500:
-            return "O Claude está fora do ar no momento. Tente de novo daqui a pouco."
-        return "O Claude recusou o pedido. Veja o detalhe no terminal."
-    if isinstance(erro, anthropic.APITimeoutError):
-        return "O Claude demorou demais para responder. Tente de novo."
-    if isinstance(erro, anthropic.APIConnectionError):
-        return "Não consegui conectar ao Claude. Verifique sua internet."
-    if "authentication method" in str(erro):
-        return "Falta configurar a chave da API do Claude."
+    if isinstance(erro, errors.APIError):
+        # Chave inválida chega como erro 400, e não 401
+        if erro.code in (401, 403) or "api key" in str(erro).lower():
+            return "A chave do Gemini foi recusada. Confira se ela foi copiada inteira."
+        if erro.code == 404:
+            return "O modelo do Gemini definido na configuração não foi encontrado."
+        if erro.code == 429:
+            return "Atingi o limite de uso do Gemini. Espere um minuto. Se continuar, só amanhã."
+        if erro.code >= 500:
+            return "O Gemini está fora do ar no momento. Tente de novo daqui a pouco."
+        return "O Gemini recusou o pedido. Veja o detalhe no terminal."
+    if isinstance(erro, httpx2.TimeoutException):
+        return "O Gemini demorou demais para responder. Tente de novo."
+    if isinstance(erro, httpx2.TransportError):
+        return "Não consegui conectar ao Gemini. Verifique sua internet."
+    if "No API key" in str(erro):
+        return "Falta configurar a chave do Gemini."
     return "Tive um problema ao processar seu comando."
 
 
-def verificar_claude() -> str | None:
-    """Testa chave, modelo e internet sem gastar créditos. Retorna o problema, ou None"""
+def verificar_gemini() -> str | None:
+    """Testa chave, modelo e internet sem gastar perguntas. Retorna o problema, ou None"""
     try:
-        cliente = _obter_cliente().with_options(timeout=5.0, max_retries=0)
-        cliente.models.retrieve(MODEL_NAME)
+        _obter_cliente().models.get(model=MODEL_NAME)
         return None
     except Exception as e:
         return _explicar_erro(e)
@@ -151,35 +154,32 @@ def _falar(resposta: str) -> dict:
 
 def pensar(comando: str, contexto_obsidian: str = None) -> dict:
     """
-    Envia o comando ao Claude com o histórico da conversa.
+    Envia o comando ao Gemini com o histórico da conversa.
 
     Args:
         comando:           O que o usuário disse agora
         contexto_obsidian: Memória do Obsidian (opcional)
     """
     try:
-        resposta = _obter_cliente().beta.messages.create(
+        resposta = _obter_cliente().models.generate_content(
             model=MODEL_NAME,
-            max_tokens=4000,
-            system=SYSTEM_PROMPT,
-            messages=_montar_mensagens(comando, contexto_obsidian),
-            output_config={"effort": MODEL_EFFORT, "format": _FORMATO},
-            # Se o filtro de segurança recusar por engano, outro modelo tenta
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
+            contents=_montar_mensagens(comando, contexto_obsidian),
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                response_mime_type="application/json",
+                response_json_schema=_FORMATO,
+                max_output_tokens=4000,
+            ),
         )
+        candidato = resposta.candidates[0] if resposta.candidates else None
+        motivo = candidato.finish_reason if candidato else None
+        if motivo != types.FinishReason.STOP:
+            print(f"[Gemini] Sem resposta completa: {motivo or resposta.prompt_feedback}")
+            return _falar("O Gemini não respondeu a essa pergunta. Tente perguntar de outro jeito.")
+
+        resultado = json.loads(resposta.text)
+        resultado = {campo: resultado[campo] for campo in _FORMATO["required"]}
     except Exception as e:
-        return _falar(_explicar_erro(e))
-
-    if resposta.stop_reason == "refusal":
-        return _falar("Não posso ajudar com isso.")
-    if resposta.stop_reason != "end_turn":
-        print(f"[Claude] Resposta incompleta: {resposta.stop_reason}")
-        return _falar("Não consegui terminar a resposta. Tente perguntar de outro jeito.")
-
-    try:
-        resultado = json.loads("".join(b.text for b in resposta.content if b.type == "text"))
-    except json.JSONDecodeError as e:
         return _falar(_explicar_erro(e))
 
     adicionar_ao_historico("user", comando)

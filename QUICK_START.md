@@ -13,9 +13,9 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## PASSO 2: Configurar a Chave do Claude (uma única vez)
+## PASSO 2: Configurar a Chave do Gemini (uma única vez)
 
-Crie uma chave em https://platform.claude.com/keys/api-keys e salve na variável de ambiente `ANTHROPIC_API_KEY`. O passo a passo e os custos estão em [INSTALAR.md](INSTALAR.md).
+Crie uma chave em https://aistudio.google.com/apikey e salve na variável de ambiente `GEMINI_API_KEY`. É grátis. O passo a passo está em [INSTALAR.md](INSTALAR.md).
 
 ## PASSO 3: Rodar Jarvis
 
@@ -54,7 +54,7 @@ Quando a janela mostrar "Diga 'hey jarvis' ou aperte F9", diga "**hey jarvis**" 
 ## ✅ Checklist de Problemas
 
 - [ ] Conseguiu instalar requirements.txt?
-- [ ] `ANTHROPIC_API_KEY` configurada?
+- [ ] `GEMINI_API_KEY` configurada?
 - [ ] Microfone funciona?
 - [ ] Consegue ouvir o Jarvis falar?
 - [ ] A janela muda para "Ouvindo..." quando você diz "hey jarvis"?
@@ -63,8 +63,8 @@ Quando a janela mostrar "Diga 'hey jarvis' ou aperte F9", diga "**hey jarvis**" 
 
 | Problema | Solução |
 |----------|---------|
-| "Falta configurar a chave" | Configure `ANTHROPIC_API_KEY` e abra o terminal de novo |
-| "Não consegui conectar ao Claude" | Verifique a internet |
+| "Falta configurar a chave" | Configure `GEMINI_API_KEY` e abra o terminal de novo |
+| "Não consegui conectar ao Gemini" | Verifique a internet |
 | "Não entendi o que você disse" | Fale mais devagar e claro |
 | ImportError (módulo não encontrado) | Execute `pip install -r requirements.txt` novamente |
 | "hey jarvis" não ativa | Use F9, ou diminua `WAKE_WORD_SENSIBILIDADE` em `config.py` |
@@ -107,14 +107,14 @@ jarvis_projeto/
 ## 💡 Dicas
 
 - Use ESC, feche a janela ou use `CTRL+C` no terminal para parar o Jarvis a qualquer momento
-- Comandos rápidos NÃO usam IA: são mais rápidos e não gastam créditos
+- Comandos rápidos NÃO usam IA: são mais rápidos e não contam no limite gratuito
 
 ## 📞 Suporte
 
 Se tiver problemas:
 1. Verifique o README.md completo
 2. Veja o terminal para mensagens de erro
-3. Confira a chave e os créditos do Claude
+3. Confira a chave e o limite de uso do Gemini
 
 ---
 

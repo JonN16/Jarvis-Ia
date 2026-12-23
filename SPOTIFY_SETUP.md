@@ -167,7 +167,7 @@ Agora que o Spotify está configurado, você pode:
 
 1. **Testar os comandos** - Use os exemplos acima
 2. **Personalizar** - Edite `core/brain.py` para adicionar mais comandos
-3. **Integrar com IA** - O Claude também pode controlar o Spotify
+3. **Integrar com IA** - O Gemini também pode controlar o Spotify
 4. **Criar playlists** - Use a fila para organizar músicas
 
 ## 💡 Dicas

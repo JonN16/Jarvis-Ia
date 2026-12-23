@@ -41,8 +41,8 @@
                │          │
                │          ▼
                │   ┌──────────────────────┐
-               │   │services/claude_service
-               │   │   (Claude, na nuvem) │
+               │   │services/gemini_service
+               │   │   (Gemini, na nuvem) │
                │   │                      │
                │   │ - Envia prompt       │
                │   │ - Aguarda resposta   │
@@ -93,7 +93,7 @@ def ciclo_de_comando():
     comando = ouvir()                      # listener.py
     resultado = processar_comando(comando) # brain.py
     if not resultado:
-        resultado = pensar(comando)        # claude_service.py
+        resultado = pensar(comando)        # gemini_service.py
     executar(resultado)                    # actions.py
 ```
 
@@ -140,7 +140,7 @@ def falar(texto):
 def processar_comando(comando):
     # Retorna ação se for comando rápido
     # Se não for reconhecido, retorna None
-    # → main.py envia para o Claude
+    # → main.py envia para o Gemini
 ```
 
 **Vantagem:** Instantâneo, sem latência, sem servidor
@@ -171,18 +171,18 @@ def executar(resultado):
 
 ### 🔌 services/ (Integrações)
 
-#### `claude_service.py` - CONVERSA COM O CLAUDE
-**Responsabilidade:** Consultar a API da Anthropic
+#### `gemini_service.py` - CONVERSA COM O GEMINI
+**Responsabilidade:** Consultar a API do Google
 
 ```python
 def pensar(comando):
-    # 1. Junta histórico, data e memória do Obsidian
-    # 2. Envia para a API do Claude
+    # 1. Junta histórico e data (e memória do Obsidian, se permitido)
+    # 2. Envia para a API do Gemini
     # 3. Recebe um JSON no formato exigido (acao, parametro, resposta)
     # 4. Se algo falhar, retorna uma frase que explica o motivo
 ```
 
-**Requisitos:** internet e `ANTHROPIC_API_KEY`. Sem eles, os comandos rápidos continuam funcionando.
+**Requisitos:** internet e `GEMINI_API_KEY`. Sem eles, os comandos rápidos continuam funcionando.
 
 #### `app_finder.py` - FINDER DE APPS
 **Responsabilidade:** Localizar e abrir aplicativos
@@ -231,8 +231,8 @@ class JarvisInterface:
 Todos os valores customizáveis em um único lugar:
 
 ```python
-MODEL_NAME = "claude-opus-5-6"
-MODEL_EFFORT = "low"
+MODEL_NAME = "gemini-3.5-flash-lite"
+ENVIAR_DADOS_PESSOAIS = False
 VOICE_RATE = 190
 WAKE_WORD = "hey jarvis"
 WAKE_WORD_SENSIBILIDADE = 0.5
@@ -268,9 +268,9 @@ Usuário: "hey jarvis" → "qual é sua cor favorita?"
               ↓
         brain.py não reconhece → None
               ↓
-        claude_service.py conecta à API
+        gemini_service.py conecta à API
               ↓
-        Claude processa
+        Gemini processa
               ↓
         Retorna: {acao: "falar", resposta: "..."}
               ↓
@@ -284,7 +284,7 @@ Usuário: "hey jarvis" → "qual é sua cor favorita?"
 ### Cenário 3: Erro de Conexão
 
 ```
-claude_service.py tenta conectar
+gemini_service.py tenta conectar
               ↓
         Erro da API capturado
               ↓
@@ -338,15 +338,16 @@ Overhead:
 - Com IA: Rede + processamento + parse JSON
 ```
 
-### Por que usar a API do Claude em vez de IA local?
+### Por que usar a API do Gemini em vez de IA local?
 ```
 Vantagens:
 - ✅ Respostas melhores que as de um modelo pequeno local
 - ✅ Nada pesado para instalar ou manter aberto
-- ✅ O formato JSON da resposta é garantido pela API
+- ✅ Uso gratuito
+- ✅ A API responde no formato JSON pedido
 - ❌ Requer internet e uma chave
-- ❌ Cada pergunta custa um pouco
-- ❌ O texto da conversa sai do computador
+- ❌ Limite de perguntas por dia
+- ❌ O Google pode ler e usar o texto da conversa
 ```
 
 ---
@@ -391,10 +392,10 @@ texto = ouvir()
 print(texto)
 ```
 
-### Teste do Claude
+### Teste do Gemini
 ```python
-# Testar conexão com o Claude
-from services.claude_service import pensar
+# Testar conexão com o Gemini
+from services.gemini_service import pensar
 resultado = pensar("qual é 2+2?")
 print(resultado)
 ```
@@ -423,7 +424,7 @@ Todos os prints vão para console com [tags]:
 
 ### Testar Offline
 ```python
-# Simula uma resposta do Claude
+# Simula uma resposta do Gemini
 resultado = {
     "acao": "falar",
     "parametro": "",

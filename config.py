@@ -1,9 +1,10 @@
 # Configuration file for Jarvis AI Assistant
 
-# Modelo do Claude. Mais barato e rápido: "claude-sonnet-5-6" ou "claude-haiku-5-5"
-MODEL_NAME = "claude-opus-5-6"
-# Quanto ele pensa antes de responder: "low", "medium" ou "high" (mais lento e caro)
-MODEL_EFFORT = "low"
+# Modelo do Gemini. O "gemini-3.8-flash" é mais capaz, mas o limite gratuito é bem menor
+MODEL_NAME = "gemini-3.5-flash-lite"
+# No uso gratuito, o Google pode ler e usar o que recebe. Com False, as notas do Obsidian
+# e os comandos rápidos (como mensagens de WhatsApp) não são enviados a ele
+ENVIAR_DADOS_PESSOAIS = False
 VOICE_RATE = 190
 # Frase de ativação. Precisa ser um modelo pronto do openWakeWord (em inglês)
 WAKE_WORD = "hey jarvis"
