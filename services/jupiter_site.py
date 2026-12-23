@@ -24,12 +24,10 @@ LIMITE_LEITURA = 180  # depois do login; o que não der tempo fica de fora
 PAUSA = 2            # entre uma página e outra, para não pesar no site
 MAX_PAGINAS = 12
 
-_RE_NOTAS = re.compile(r"\bnotas?\b|\bhistorico\b|\bevolucao\b")
-_RE_DIAGNOSTICO = re.compile(_RE_NOTAS.pattern + r"|\bcreditos?\b|\brequerimentos?\b|\bmatriculas?\b"
-                             r"|\bcalendario\b|\bresumo\b|\bgrade curricular\b")
-# Páginas que podem pedir, emitir ou mudar alguma coisa ficam de fora
-_RE_NAO_ABRIR = re.compile(r"\b(?:tranca\w*|cancela\w*|emi(?:tir|ssao)|solicita\w*|inscri\w*|incluir|excluir"
-                           r"|alterar|atestado|sair|senha)\b")
+# Só telas de consulta, pelo nome inteiro no menu. Um nome parecido, como "Requerimento
+# de matrícula" ou "Fazer Matrícula", pode ser uma tela que pede ou muda alguma coisa
+_RE_NOTAS = re.compile(r"notas?(?: e (?:faltas?|frequencias?))?|historico escolar|evolucao no curso")
+_RE_DIAGNOSTICO = re.compile(_RE_NOTAS.pattern + r"|creditos|requerimentos?|calendario escolar")
 
 _JS_TABELAS = r"""
 () => {
@@ -93,6 +91,15 @@ def _esperar_login(contexto):
     raise ErroJupiter("O tempo para entrar no Júpiter acabou. Quando quiser, peça de novo.")
 
 
+def _so_consulta(rota):
+    """Impede que qualquer formulário seja enviado durante a leitura"""
+    pedido = rota.request
+    if pedido.is_navigation_request() and pedido.method != "GET":
+        rota.abort()
+    else:
+        rota.fallback()
+
+
 def _minimizar(contexto, pagina):
     """Depois do login a janela não precisa ficar na frente"""
     try:
@@ -142,8 +149,7 @@ def _links(pagina) -> list[tuple[str, str]]:
 def _escolher(links, regex):
     escolhidos = []
     for texto, url in links:
-        nome = sem_acento(texto)
-        if regex.search(nome) and not _RE_NAO_ABRIR.search(nome) and "gradeHoraria" not in url:
+        if regex.fullmatch(sem_acento(texto)):
             escolhidos.append((texto, url))
     return escolhidos[:MAX_PAGINAS]
 
@@ -203,6 +209,7 @@ def _ler_telas(contexto, pagina, siglas_sem_nome, diagnostico, lido):
     """Preenche lido aos poucos, para nada se perder se a leitura parar no meio"""
     limite = time.monotonic() + LIMITE_LEITURA
     print("Login feito. Agora é comigo: não precisa mexer em nada, leva até 3 minutos.", flush=True)
+    contexto.route("**/*", _so_consulta)
     _minimizar(contexto, pagina)
 
     links = _links(pagina)
@@ -224,7 +231,7 @@ def _ler_telas(contexto, pagina, siglas_sem_nome, diagnostico, lido):
         tabelas, situacao = _abrir_e_ler(pagina, url)
         if situacao != "ok":
             print(f"    (não abriu por completo: {situacao})", flush=True)
-        if _RE_NOTAS.search(sem_acento(texto)):
+        if _RE_NOTAS.fullmatch(sem_acento(texto)):
             lido["notas"] += tabelas
         if diagnostico:
             lido["estrutura"].append({

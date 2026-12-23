@@ -22,7 +22,9 @@ from services.jupiter_leitura import ler_aulas, ler_notas  # noqa: E402
 
 _CHROMIUM = os.getenv("CHROMIUM")
 _MENU = """<a href="gradeHoraria?codmnu=4759">Grade horária</a> <a href="notas?codmnu=1">Notas e faltas</a>
-<a href="creditos?codpes=7654321">Créditos</a> <a href="cancelar">Cancelar matrícula</a>
+<a href="creditos?codpes=7654321">Créditos</a> <a href="fazer">Fazer Matrícula</a>
+<a href="remover">Remoção de matrículas do semestre atual</a> <a href="pedir">Requerimento de matrícula</a>
+<a href="efetivar">Etapa Virtual de Efetivação de Matrícula</a>
 <a href="https://exemplo.com/notas">Notas de fora</a>"""
 _PAGINAS = {
     # A pessoa digita e envia sozinha; aqui a própria página faz isso
@@ -89,7 +91,7 @@ class TesteSite(unittest.TestCase):
     def test_diagnostico_abre_mais_telas_mas_nenhuma_que_altera(self):
         lido = site.ler_site(lambda grade: [], diagnostico=True)
         self.assertIn("creditos", self.visitadas)
-        self.assertNotIn("cancelar", self.visitadas)
+        self.assertFalse({"fazer", "remover", "pedir", "efetivar"} & set(self.visitadas))
         texto = str(lido["estrutura"])
         for dado in ["Fulano", "7654321", "SMA0353", "8,0"]:
             self.assertNotIn(dado, texto)
@@ -110,6 +112,14 @@ class TesteSite(unittest.TestCase):
             lido = site.ler_site(lambda grade: [])
         self.assertEqual(lido["notas"], [])
         self.assertTrue(ler_aulas(lido["grade"]))
+
+    def test_nenhum_formulario_e_enviado(self):
+        formulario = """<form method="post" action="enviar"></form>
+            <script>setTimeout(() => document.forms[0].submit(), 100)</script>"""
+        with patch.dict(_PAGINAS, {"notas": formulario + _PAGINAS["notas"]}):
+            site.ler_site(lambda grade: [])
+        self.assertIn("notas", self.visitadas)
+        self.assertNotIn("enviar", self.visitadas)
 
     def test_para_no_limite_de_tempo(self):
         with patch.object(site, "LIMITE_LEITURA", 0):
