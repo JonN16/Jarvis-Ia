@@ -5,16 +5,22 @@ MODEL_NAME = "gemini-3.5-flash-lite"
 # No uso gratuito, o Google pode ler e usar o que recebe. Com False, as notas do Obsidian
 # e os comandos rápidos (como mensagens de WhatsApp) não são enviados a ele
 ENVIAR_DADOS_PESSOAIS = False
+# Voz do Jarvis:
+# "faber", "cadu" ou "jeff": rodam neste computador, sem internet
+# "pt-BR-AntonioNeural" ou "pt-BR-FranciscaNeural": da Microsoft, pela internet;
+#   tudo o que o Jarvis fala é enviado a ela, inclusive nomes e mensagens
+# "windows": a voz antiga, que também fala quando a escolhida falha
+VOZ = "faber"
+# Velocidade da voz do Windows, em palavras por minuto
 VOICE_RATE = 190
 # Frase de ativação. Precisa ser um modelo pronto do openWakeWord (em inglês)
 WAKE_WORD = "hey jarvis"
 # De 0 a 1. Diminua se ele não ouvir você; aumente se ativar sozinho
 WAKE_WORD_SENSIBILIDADE = 0.5
 
-VOICE_ENGINE = "sapi5"
 LANGUAGE = "pt-BR"
 SPEECH_RECOGNITION_TIMEOUT = 8
-AMBIENT_NOISE_DURATION = 0.8
+AMBIENT_NOISE_DURATION = 0.5
 
 # Carrega mapeamento de apps automaticamente via scanner
 # Na primeira vez escaneia o PC e salva cache; depois usa o cache

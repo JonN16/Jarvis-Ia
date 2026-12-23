@@ -83,7 +83,7 @@ python main.py
 ```
 Jarvis
 ├── Python 3.x (Linguagem de programação)
-├── pyttsx3 (Fala - converte texto em voz)
+├── piper-tts (Fala - converte texto em voz)
 ├── SpeechRecognition (Ouve - converte voz em texto)
 ├── openwakeword (Detecta "hey jarvis" no computador)
 ├── customtkinter (Interface - tela bonita)
@@ -159,7 +159,7 @@ Quando tudo estiver funcionando:
 - ✅ Se vir erro de distutils → instale `pip install setuptools`
 - ✅ Se PyAudio falhar → tente `pip install pyaudio==0.2.14`
 - ✅ ESC, fechar a janela ou Ctrl+C no terminal para parar o Jarvis
-- ✅ Na primeira execução, fique conectado à internet: o modelo do "hey jarvis" é baixado (cerca de 9 MB)
+- ✅ Na primeira execução, fique conectado à internet: o modelo do "hey jarvis" é baixado (cerca de 9 MB), e a voz do Jarvis também (cerca de 63 MB). Até a voz chegar, ele fala com a do Windows
 
 ---
 

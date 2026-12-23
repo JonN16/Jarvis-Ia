@@ -4,7 +4,7 @@ Um assistente de voz profissional baseado em Python que conversa usando o Gemini
 
 ## 🎯 Características
 
-- ✅ Voz offline com pyttsx3
+- ✅ Voz neural que roda no computador e pode ser interrompida
 - ✅ Conversa com o Gemini, no uso gratuito da API
 - ✅ Reconhecimento de voz em português
 - ✅ Estrutura modular e profissional
@@ -86,7 +86,9 @@ python main.py
    - "qual é sua cor favorita?" - Conversa com IA
    - "encerrar" - Desliga o assistente
 
-O botão **Parar** fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Para sair, diga "encerrar", aperte ESC ou feche a janela.
+Para interromper a fala do Jarvis, diga "hey jarvis" ou aperte F9: ele se cala e já ouve o próximo comando, sem perguntar nada. Se só quiser silêncio, diga "para" ou não diga nada. Com o som alto, o F9 é mais garantido.
+
+Se o Jarvis estiver falando, o botão **Parar** só o cala. Senão, ele fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Para sair, diga "encerrar", aperte ESC ou feche a janela.
 
 ### Privacidade
 
@@ -107,7 +109,8 @@ Edite `config.py` para personalizar:
 ```python
 WAKE_WORD = "hey jarvis"    # Frase de ativação (modelo do openWakeWord)
 WAKE_WORD_SENSIBILIDADE = 0.5  # Menor = ativa com mais facilidade
-VOICE_RATE = 190            # Velocidade da voz
+VOZ = "faber"               # Voz; as opções estão em config.py
+VOICE_RATE = 190            # Velocidade da voz do Windows
 MODEL_NAME = "gemini-3.5-flash-lite"  # Modelo do Gemini
 ENVIAR_DADOS_PESSOAIS = False  # Envia notas e comandos rápidos ao Gemini
 LANGUAGE = "pt-BR"          # Idioma
@@ -116,7 +119,9 @@ LANGUAGE = "pt-BR"          # Idioma
 ## 📦 Dependências Principais
 
 - **speech_recognition** - Reconhecimento de voz
-- **pyttsx3** - Síntese de voz
+- **Piper** - Voz que roda no computador
+- **edge-tts** - Vozes da Microsoft pela internet (opcional)
+- **miniaudio** - Toca o áudio da voz
 - **google-genai** - API do Gemini
 - **customtkinter** - Interface gráfica
 - **pillow** - Desenho animado da janela

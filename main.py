@@ -3,7 +3,7 @@ from collections import deque
 import threading
 import signal
 import keyboard
-from core.listener import ouvir, reset_microphone
+from core.listener import calibrar, ouvir, reset_microphone
 from core.actions import executar
 from core.brain import (
     processar_comando, obter_contexto_obsidian, remover_texto_mensagem, responder_contato_whatsapp,
@@ -17,7 +17,7 @@ from core.comandos import avisar_nao_encontrado, extrair_app
 from services.gemini_service import (
     pensar, verificar_gemini, adicionar_ao_historico, corrigir_ultima_resposta, limpar_historico
 )
-from core.voice import falar
+from core.voice import falar, parar
 from core.memory import adicionar_historico as salvar_historico_disco
 from services.obsidian_service import buscar_aprendizado
 from core.ativacao import Ativador, Estado
@@ -56,6 +56,20 @@ _RE_CANCELAMENTO = re.compile(
 def _eh_cancelamento(fala: str) -> bool:
     limpa = " ".join(re.sub(r"[^\w\s]", " ", fala.lower()).split())
     return _RE_CANCELAMENTO.fullmatch(limpa) is not None
+
+
+# Dito logo depois de interromper o Jarvis, só quer dizer "fique quieto"
+_RE_SILENCIO = re.compile(
+    r"(?:(?:jarvis|ok|pode|já|ja|por favor) )*"
+    r"(?:(?:para|pare|parar)(?: (?:de falar|com isso))?|chega|sil[êe]ncio|quieto"
+    r"|(?:fica|fique) (?:quieto|calado)|(?:cala|cale) a boca|t[áa] bom|nada)"
+    r"(?: (?:jarvis|por favor|aí|ai))*"
+)
+
+
+def _pediu_silencio(fala: str) -> bool:
+    limpa = " ".join(re.sub(r"[^\w\s]", " ", fala.lower()).split())
+    return _RE_SILENCIO.fullmatch(limpa) is not None
 
 
 def _limpar_estado():
@@ -296,33 +310,44 @@ def _obter_resultado(comando, anterior=None):
     return resultado
 
 
-def ciclo_de_comando():
-    # Prompt muda se há estado pendente
-    if _estado_pendente:
-        tipo = _estado_pendente.get("tipo")
-        if tipo == "whatsapp_mensagem":
-            contato = _estado_pendente.get("contato", "")
-            print(f"\n[Aguardando] Mensagem para {contato}:")
-            falar(f"Qual mensagem você quer enviar para {contato}?")
-        elif tipo == "whatsapp_contato":
-            print("\n[Aguardando] Contato da mensagem:")
-            falar("Para quem é a mensagem?")
-        elif tipo == "whatsapp_confirmar":
-            print("\n[Aguardando] Confirmação da conversa:")
-            falar(f"Envio para {_estado_pendente.get('contato')}?")
-        elif tipo == "refazer":
-            print("\n[Aguardando] Confirmação para refazer:")
-            falar("Posso fazer de novo?")
-        else:
-            print("\n[Ouvindo] Como posso ajudar?")
-            falar("Diga seu comando.")
+def _perguntar():
+    """Diz o que o Jarvis espera ouvir agora"""
+    tipo = _estado_pendente.get("tipo") if _estado_pendente else None
+    if tipo == "whatsapp_mensagem":
+        contato = _estado_pendente.get("contato", "")
+        print(f"\n[Aguardando] Mensagem para {contato}:")
+        pergunta = f"Qual mensagem você quer enviar para {contato}?"
+    elif tipo == "whatsapp_contato":
+        print("\n[Aguardando] Contato da mensagem:")
+        pergunta = "Para quem é a mensagem?"
+    elif tipo == "whatsapp_confirmar":
+        print("\n[Aguardando] Confirmação da conversa:")
+        pergunta = f"Envio para {_estado_pendente.get('contato')}?"
+    elif tipo == "refazer":
+        print("\n[Aguardando] Confirmação para refazer:")
+        pergunta = "Posso fazer de novo?"
     else:
         print("\n[Ouvindo] Como posso ajudar?")
-        falar("Diga seu comando.")
+        pergunta = "Diga seu comando."
+    # Só ouve depois de falar, para o microfone não pegar a voz do Jarvis
+    falar(pergunta, aguardar=True)
+
+
+def ciclo_de_comando(interrompeu=False):
+    """interrompeu: o usuário calou o Jarvis para falar, então ele ouve sem perguntar"""
+    if interrompeu:
+        print("\n[Ouvindo] Fala interrompida")
+    else:
+        calibrar()
+        _perguntar()
 
     _mostrar_status("Ouvindo...", Estado.OUVINDO)
     comando = ouvir()
     if not comando:
+        return
+
+    # "para" depois de uma pergunta do WhatsApp cancela a mensagem, como antes
+    if interrompeu and _pediu_silencio(comando) and not (_estado_pendente and _eh_cancelamento(comando)):
         return
 
     print(f"[Processando] Comando: {comando}")
@@ -384,7 +409,7 @@ def main():
         falar("Sistemas inicializados e Gemini conectado.")
 
     _encerrar.clear()
-    ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status)
+    ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status, parar)
     _janela = JarvisInterface(ativador.pedir_comando, ativador.pausar, _encerrar)
 
     ATALHO = 'f9'
@@ -393,6 +418,7 @@ def main():
     # Sem isto o Tkinter engole o Ctrl+C do terminal
     signal.signal(signal.SIGINT, lambda *_: _encerrar.set())
     print(f"[Ready] Diga '{WAKE_WORD}' ou pressione '{ATALHO}' para falar")
+    print("[Ready] Enquanto ele fala, os dois fazem ele parar e ouvir você")
     print("[Ready] Pressione 'ESC', feche a janela ou diga 'encerrar' para sair\n")
 
     threading.Thread(target=ativador.rodar, daemon=True).start()
@@ -401,6 +427,7 @@ def main():
 
     print("[Shutdown] Encerrando aplicação...")
     keyboard.unhook_all_hotkeys()
+    parar()
     falar("Desligando sistemas. Até logo.", aguardar=True)
     reset_microphone()
 

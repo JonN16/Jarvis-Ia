@@ -123,15 +123,16 @@ def ouvir():
 **Responsabilidade:** Sintetizar e reproduzir voz
 
 ```python
-def falar(texto):
+def falar(texto, aguardar=False):
     # 1. Imprime no console
-    # 2. Inicializa pyttsx3
-    # 3. Configura velocidade
-    # 4. Executa em thread
-    # 5. Joga áudio no speaker
+    # 2. Põe a frase na fila; uma thread fala uma de cada vez
+    # 3. Usa a voz escolhida em VOZ ou, se ela falhar, a do Windows
+
+def parar():
+    # Cala o Jarvis na hora e esvazia a fila
 ```
 
-**Fluxo:** Texto → pyttsx3 → Som → Speakers
+**Fluxo:** Texto → Piper (ou edge-tts, ou SAPI5) → Som → Speakers
 
 #### `brain.py` - PROCESSAMENTO RÁPIDO
 **Responsabilidade:** Comandos que não precisam de IA
@@ -236,6 +237,7 @@ Todos os valores customizáveis em um único lugar:
 ```python
 MODEL_NAME = "gemini-3.5-flash-lite"
 ENVIAR_DADOS_PESSOAIS = False
+VOZ = "faber"
 VOICE_RATE = 190
 WAKE_WORD = "hey jarvis"
 WAKE_WORD_SENSIBILIDADE = 0.5

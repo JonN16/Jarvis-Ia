@@ -49,4 +49,5 @@ logs/
 .ipynb_checkpoints/
 
 memory.json
+vozes/
 apps_cache.json
