@@ -17,32 +17,44 @@ class Estado(Enum):
 
 
 class Ativador:
-    def __init__(self, ciclo, encerrar, criar_detector, ao_mudar_status):
+    def __init__(self, ciclo, encerrar, criar_detector, ao_mudar_status, calar=lambda: False):
         """
-        ciclo: função que ouve e executa um comando
+        ciclo: função que ouve e executa um comando; recebe True se o usuário
+               interrompeu a fala do Jarvis para isso
         encerrar: threading.Event que termina o programa
         criar_detector: função que devolve o detector da frase de ativação
         ao_mudar_status: função que recebe o texto de status e o Estado
                          (None quando o estado não muda)
+        calar: função que interrompe a fala do Jarvis e diz se ele estava falando
         """
         self._ciclo = ciclo
         self._encerrar = encerrar
         self._criar_detector = criar_detector
         self._ao_mudar_status = ao_mudar_status
+        self._calar = calar
+        self._interrompeu = False
         self._detector = None
         self._pedido = threading.Event()
         self._pausado = threading.Event()
         self._em_comando = threading.Event()
 
     def pedir_comando(self):
-        """F9 ou botão Iniciar: ouve um comando agora e desfaz a pausa"""
+        """F9 ou botão Iniciar: cala o Jarvis, ouve um comando e desfaz a pausa"""
+        calou = self._calar()
         self._pausado.clear()
         # Um pedido feito durante um comando é ignorado
         if not self._em_comando.is_set():
+            if calou:
+                self._interrompeu = True
             self._pedido.set()
 
     def pausar(self):
-        """Botão Parar: fecha o microfone até o próximo F9 ou Iniciar"""
+        """
+        Botão Parar: se o Jarvis está falando, só o cala. Senão, fecha o
+        microfone até o próximo F9 ou Iniciar
+        """
+        if self._calar():
+            return
         self._pausado.set()
         if self._em_comando.is_set():
             self._ao_mudar_status("Parando depois deste comando...", None)
@@ -61,8 +73,11 @@ class Ativador:
                 continue
             self._em_comando.set()
             self._pedido.clear()
+            # O F9 já calou o Jarvis; a frase de ativação cala aqui
+            interrompeu = self._calar() or self._interrompeu
+            self._interrompeu = False
             try:
-                self._ciclo()
+                self._ciclo(interrompeu)
             except Exception as e:
                 print(f"[Erro] Falha ao processar o comando: {e}")
             finally:

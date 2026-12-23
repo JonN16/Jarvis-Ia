@@ -7,6 +7,8 @@ import importlib
 import sys
 import unittest
 from unittest.mock import MagicMock, patch
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 class WhatsAppSimulado:
@@ -17,6 +19,7 @@ class WhatsAppSimulado:
         self.aberta = aberta
         self.defeitos = defeitos
         self.busca = ""
+        self.busca_ampla = False
         self.rascunho = defeitos.get("rascunho", "")
         self.antes_de_colar = None
         self.foco = "mensagem" if aberta else None
@@ -37,9 +40,9 @@ class WhatsAppSimulado:
         if self.foco == "mensagem":
             nome = "Digite uma mensagem"
             if self.defeitos.get("nome_no_campo"):
-                nome += f" para {self.aberta}"
+                nome += f" para {self.defeitos.get('artigo', '')}{self.aberta}"
             cabecalho = ["Dados do perfil", self.aberta, "online"]
-            return self.Campo(self.rascunho, 0.95, nome, cabecalho if com_cabecalho else [])
+            return self.Campo(self.rascunho or "\ufeff", 0.95, nome, cabecalho if com_cabecalho else [])
         return None
 
     def teclar(self, teclas):
@@ -47,8 +50,12 @@ class WhatsAppSimulado:
             self.foco = "busca"
         elif teclas == "ctrl+z":
             self.rascunho = self.antes_de_colar
-        elif teclas == "enter" and self.foco == "busca":
-            achadas = [c for c in self.conversas if self.busca.lower() in c.lower()]
+        elif teclas == "down" and self.foco == "busca":
+            self.foco = "resultado"
+        elif teclas == "enter" and self.foco == "busca" and self.defeitos.get("precisa_da_seta"):
+            pass
+        elif teclas == "enter" and self.foco in ("busca", "resultado"):
+            achadas = [c for c in self.conversas if self.busca_ampla or self.busca.lower() in c.lower()]
             if achadas:
                 self.aberta, self.foco = achadas[0], "mensagem"
         elif teclas == "enter" and self.foco == "mensagem" and not self.defeitos.get("enter_falha"):
@@ -60,7 +67,7 @@ class WhatsAppSimulado:
             self.busca = self.defeitos.get("busca_recebe", texto)
         elif self.foco == "mensagem":
             self.antes_de_colar = self.rascunho
-            self.rascunho += texto
+            self.rascunho += texto + self.defeitos.get("sobra", "")
 
 
 class TesteEnvio(unittest.TestCase):
@@ -72,6 +79,9 @@ class TesteEnvio(unittest.TestCase):
             sys.modules.pop(nome, None)
             self.addCleanup(sys.modules.pop, nome, None)
         self.servico = importlib.import_module("services.whatsapp_service")
+        pasta = TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.servico._ARQUIVO_CONVERSAS = Path(pasta.name) / "conversas.json"
         WhatsAppSimulado.Campo = self.servico.Campo
         self.servico.esperar = lambda condicao, _segundos: condicao()
 
@@ -89,6 +99,33 @@ class TesteEnvio(unittest.TestCase):
                     self.assertTrue(self.enviar(janela)["sucesso"])
                     self.assertEqual(janela.enviadas, [(janela.aberta, "bom dia amor")])
 
+    def test_variacoes_da_janela_real(self):
+        for defeitos in ({"precisa_da_seta": True}, {"nome_no_campo": True, "artigo": "o "},
+                         {"nome_no_campo": True, "artigo": "o grupo "}, {"sobra": "\ufeff\n"}):
+            with self.subTest(**defeitos):
+                janela = WhatsAppSimulado(["Lepo Lepo"], aberta="Chefe", **defeitos)
+                self.assertTrue(self.enviar(janela)["sucesso"])
+                self.assertEqual([c for c, _ in janela.enviadas], ["Lepo Lepo"])
+
+    def test_nome_que_comeca_com_artigo(self):
+        janela = WhatsAppSimulado(["A Turma"], nome_no_campo=True)
+        self.assertTrue(self.enviar(janela, contato="A Turma")["sucesso"])
+
+    def test_le_o_campo_mesmo_se_o_foco_for_do_painel(self):
+        janela = sys.modules["services.whatsapp_janela"].JanelaWhatsApp()
+        janela._ui, janela._user32, janela._hwnd = MagicMock(), MagicMock(), 7
+        janela._user32.GetForegroundWindow.return_value = 7
+        janela._ui.GetFocusedControl.return_value.ControlTypeName = "PaneControl"
+        area = janela._ui.ControlFromHandle.return_value.BoundingRectangle
+        area.top, area.height.return_value = 100, 1000
+        campo = janela._ui.Control.CreateControlFromElement.return_value
+        campo.Name, campo.BoundingRectangle.ycenter.return_value = "", 300
+        campo.GetPattern.return_value.DocumentRange.GetText.return_value = "Lepo Lepo"
+        lido = janela.campo_em_foco()
+        self.assertEqual((lido.texto, lido.altura), ("Lepo Lepo", 0.2))
+        janela._ui.Control.CreateControlFromElement.return_value = None
+        self.assertIsNone(janela.campo_em_foco())
+
     def test_nome_parecido_pede_confirmacao(self):
         for nome_no_campo in (False, True):
             with self.subTest(nome_no_campo=nome_no_campo):
@@ -96,6 +133,49 @@ class TesteEnvio(unittest.TestCase):
                 r = self.enviar(janela, contato="João")
                 self.assertEqual(r["confirmar"], "João Pedro")
                 self.assertEqual((janela.enviadas, janela.rascunho), ([], ""))
+
+    def test_contato_salvo_com_outro_nome_pede_confirmacao(self):
+        janela = WhatsAppSimulado(["Lepo Leporino"], nome_no_campo=True)
+        r = self.enviar(janela)
+        self.assertEqual(r["confirmar"], "Lepo Leporino")
+        self.assertEqual((janela.enviadas, janela.rascunho), ([], ""))
+
+    def test_lembra_da_conversa_confirmada(self):
+        self.servico.controlar_whatsapp("lembrar_conversa", contato="Lepo Lepo", conversa="Lepinho ❤️")
+        for conversa, enviou in (("Lepinho ❤️", True), ("Lepinho 🐱", False), ("Chefe", False)):
+            with self.subTest(conversa=conversa):
+                janela = WhatsAppSimulado([conversa], nome_no_campo=True)
+                janela.busca_ampla = True
+                r = self.enviar(janela)
+                self.assertEqual(r["sucesso"], enviou)
+                self.assertEqual(r.get("confirmar"), None if enviou else conversa)
+                self.assertEqual(len(janela.enviadas), int(enviou))
+
+    def test_arquivo_de_conversas_estragado_nao_impede_o_envio(self):
+        self.servico._ARQUIVO_CONVERSAS.write_text("{", encoding="utf-8")
+        self.assertTrue(self.enviar(WhatsAppSimulado(["Lepo Lepo"]))["sucesso"])
+
+    def test_teste_sem_envio_percorre_tudo(self):
+        for resposta, mensagem in (("s", None), ("n", "Parei aqui")):
+            with self.subTest(resposta=resposta):
+                self.servico._ARQUIVO_CONVERSAS.unlink(missing_ok=True)
+                janela = WhatsAppSimulado(["Lepinho"], nome_no_campo=True)
+                janela.busca_ampla = True
+                self.servico.JanelaWhatsApp = lambda **_: janela
+                with patch("builtins.input", return_value=resposta), patch("builtins.print") as mostrar, \
+                        patch.object(self.servico.sys, "stdout", MagicMock()):
+                    if mensagem:
+                        with self.assertRaisesRegex(SystemExit, mensagem):
+                            self.servico._main(["Lepo Lepo"])
+                    else:
+                        self.servico._main(["Lepo Lepo"])
+                        self.assertIn("Tudo certo", mostrar.call_args.args[0])
+                self.assertEqual((janela.enviadas, janela.rascunho), ([], ""))
+
+    def test_nome_com_letras_enfeitadas(self):
+        janela = WhatsAppSimulado(["\U0001d4db\U0001d4ee\U0001d4f9\U0001d4f8 Lepo"], nome_no_campo=True)
+        janela.busca_ampla = True
+        self.assertTrue(self.enviar(janela)["sucesso"])
 
     def test_nunca_envia_na_duvida(self):
         casos = {

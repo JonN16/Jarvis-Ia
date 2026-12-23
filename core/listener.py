@@ -35,9 +35,25 @@ def _ajustar_mic(source):
         print(f"[Listener] Aviso: erro ao ajustar ruído: {e}")
 
 
+def calibrar():
+    """
+    Mede o ruído ambiente. Deve rodar com o Jarvis calado e antes de ouvir(),
+    senão a voz dele conta como ruído ou o começo do comando se perde.
+    """
+    mic = _get_microphone()
+    if mic is None:
+        return
+    try:
+        with mic as source:
+            _ajustar_mic(source)
+    except Exception as e:
+        print(f"[Listener] Aviso: erro ao medir o ruído: {e}")
+
+
 def ouvir(max_tentativas=3):
     """
-    Listen to user input from microphone with retry mechanism
+    Listen to user input from microphone with retry mechanism.
+    Usa o ruído ambiente medido por calibrar()
     
     Args:
         max_tentativas: Número máximo de tentativas em caso de falha
@@ -52,7 +68,8 @@ def ouvir(max_tentativas=3):
     for tentativa in range(max_tentativas):
         try:
             with mic as source:
-                _ajustar_mic(source)
+                if tentativa:
+                    _ajustar_mic(source)
                 print(f"\n[Ouvindo...] (tentativa {tentativa + 1}/{max_tentativas})")
                 
                 # Escuta o áudio com timeout

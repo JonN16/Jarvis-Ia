@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 # Tudo que depende de Windows, hardware ou rede
 _SIMULADOS = [
-    "psutil", "keyboard", "pyautogui", "pyttsx3", "speech_recognition",
+    "psutil", "keyboard", "pyautogui", "speech_recognition",
     "config", "services.app_finder", "services.spotify_service",
     "services.obsidian_service", "services.system_service",
     "services.windows_service", "services.whatsapp_service",
@@ -62,13 +62,13 @@ class TesteEncerrar(unittest.TestCase):
 
         # Motor de voz lento: registra a fala só quando ela termina
         self.falas = []
-        motor = self.mocks["pyttsx3"].init.return_value
-        motor.say.side_effect = lambda t: setattr(motor, "texto", t)
 
-        def run_and_wait():
-            time.sleep(0.05)
-            self.falas.append(motor.texto)
-        motor.runAndWait.side_effect = run_and_wait
+        def dizer(texto, cancelada):
+            if not cancelada.wait(0.05):
+                self.falas.append(texto)
+        p = patch.object(self.voice, "_dizer", dizer)
+        p.start()
+        self.addCleanup(p.stop)
 
         self.teclas = {}
         self.mocks["keyboard"].add_hotkey.side_effect = self.teclas.__setitem__
@@ -86,9 +86,13 @@ class TesteEncerrar(unittest.TestCase):
         t = threading.Thread(target=self.main.main, daemon=True)
         t.start()
         limite = time.time() + 5
-        while "esc" not in self.teclas and time.time() < limite:
+        # Espera o primeiro "Aperte F9": _dizer o confundiria com o do fim do comando
+        while time.time() < limite:
+            if "esc" in self.teclas and any("Aperte F9" in s for s in self.main._janela.status):
+                break
             time.sleep(0.01)
-        self.assertIn("esc", self.teclas)
+        else:
+            self.fail("o Jarvis não ficou pronto")
         return t
 
     def _dizer(self, frase):
@@ -186,9 +190,42 @@ class TesteEncerrar(unittest.TestCase):
                 r = self.brain.processar_comando(frase)
                 self.assertNotEqual((r or {}).get("acao"), "encerrar")
 
+    def _interromper(self, fala, pendente=None):
+        """Diz a fala logo depois de calar o Jarvis; devolve o que ele falou"""
+        self.main._estado_pendente = pendente
+        with patch.object(self.main, "ouvir", return_value=fala), \
+             patch.object(self.main, "falar") as falar, \
+             patch.object(self.main, "executar") as executar:
+            self.main.ciclo_de_comando(True)
+        return [c.args[0] for c in falar.call_args_list] + [
+            c.args[0]["resposta"] for c in executar.call_args_list]
+
+    def test_interromper_e_pedir_silencio_nao_responde(self):
+        for fala in ["para", "para de falar", "chega", "Jarvis, fica quieto", "pode parar"]:
+            with self.subTest(fala=fala):
+                self.assertEqual(self._interromper(fala), [])
+
+    def test_interromper_com_outro_comando_executa_sem_perguntar(self):
+        self.mocks["services.system_service"].controlar_sistema.return_value = {
+            "sucesso": True, "mensagem": "São dez horas."}
+        self.assertEqual(self._interromper("que horas são"), ["São dez horas."])
+
+    def test_interromper_a_pergunta_do_whatsapp(self):
+        pendente = {"tipo": "whatsapp_mensagem", "contato": "Ana"}
+        self.assertEqual(self._interromper("para", pendente), ["Ok, mensagem cancelada."])
+        self.assertIsNone(self.main._estado_pendente)
+
+    def test_so_ouve_depois_de_perguntar(self):
+        ordem = []
+        with patch.object(self.main, "calibrar", lambda: ordem.append("calibrar")), \
+             patch.object(self.main, "falar", lambda t, aguardar=False: ordem.append((t, aguardar))), \
+             patch.object(self.main, "ouvir", lambda: ordem.append("ouvir")):
+            self.main.ciclo_de_comando()
+        self.assertEqual(ordem, ["calibrar", ("Diga seu comando.", True), "ouvir"])
+
     def test_despedida_nao_trava_se_a_voz_falhar(self):
-        self.mocks["pyttsx3"].init.return_value.runAndWait.side_effect = lambda: time.sleep(3)
-        with patch.object(self.voice, "TIMEOUT_FALA", 0.1):
+        with patch.object(self.voice, "_dizer", lambda *_: time.sleep(3)), \
+             patch.object(self.voice, "TIMEOUT_FALA", 0.1):
             inicio = time.time()
             self.voice.falar("tchau", aguardar=True)
         self.assertLess(time.time() - inicio, 2)

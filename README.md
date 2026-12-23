@@ -4,7 +4,7 @@ Um assistente de voz profissional baseado em Python que conversa usando o Gemini
 
 ## 🎯 Características
 
-- ✅ Voz offline com pyttsx3
+- ✅ Voz neural que roda no computador e pode ser interrompida
 - ✅ Conversa com o Gemini, no uso gratuito da API
 - ✅ Reconhecimento de voz em português
 - ✅ Estrutura modular e profissional
@@ -86,7 +86,9 @@ python main.py
    - "qual é sua cor favorita?" - Conversa com IA
    - "encerrar" - Desliga o assistente
 
-O botão **Parar** fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Para sair, diga "encerrar", aperte ESC ou feche a janela.
+Para interromper a fala do Jarvis, diga "hey jarvis" ou aperte F9: ele se cala e já ouve o próximo comando, sem perguntar nada. Se só quiser silêncio, diga "para" ou não diga nada. Com o som alto, o F9 é mais garantido.
+
+Se o Jarvis estiver falando, o botão **Parar** só o cala. Senão, ele fecha o microfone até o próximo F9 ou Iniciar. Se um comando já estiver em andamento, ele termina primeiro. Para sair, diga "encerrar", aperte ESC ou feche a janela.
 
 ### Privacidade
 
@@ -96,7 +98,7 @@ Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, 
 
 O Jarvis lembra dos últimos comandos enquanto está aberto. Diga "você não fez o último comando que eu pedi" ou "tenta de novo" para ele refazer, ou "qual foi o último comando" para ouvir o que você pediu e o que ele respondeu. "Volta para a música que eu pedi" toca de novo a última que você pediu pelo nome, "volta para a playlist anterior" faz o mesmo com playlists, e "não foi essa música que eu pedi" tenta a anterior. Se você disser que algo saiu errado, ele não repete: conta o que entendeu e pede para você dizer de outro jeito. Antes de repetir uma mensagem de WhatsApp, fechar um programa ou desligar o computador, ele pergunta. Essa memória não vai para o Gemini.
 
-A janela do WhatsApp aparece por alguns segundos durante o envio e depois volta a ficar como estava. Não mexa no teclado nesse momento. O Jarvis confere o nome da conversa e o texto antes de enviar; se a conversa tiver um nome diferente do que você disse, ele pergunta. Para testar com um contato sem enviar nada: `python -m services.whatsapp_service "Nome do contato"`.
+A janela do WhatsApp aparece por alguns segundos durante o envio e depois volta a ficar como estava. Não mexa no teclado nesse momento. O Jarvis confere o nome da conversa e o texto antes de enviar; se a conversa tiver um nome diferente do que você disse, ele pergunta e lembra da resposta. Essa lista fica só no seu computador, em `conversas_whatsapp.json`; apague o arquivo para ele esquecer. Para testar com um contato sem enviar nada: `python -m services.whatsapp_service "Nome do contato"`.
 
 As notas do Obsidian e os comandos rápidos, como mensagens de WhatsApp, não vão para o Gemini, a menos que você mude `ENVIAR_DADOS_PESSOAIS` para `True` em `config.py`.
 
@@ -107,7 +109,8 @@ Edite `config.py` para personalizar:
 ```python
 WAKE_WORD = "hey jarvis"    # Frase de ativação (modelo do openWakeWord)
 WAKE_WORD_SENSIBILIDADE = 0.5  # Menor = ativa com mais facilidade
-VOICE_RATE = 190            # Velocidade da voz
+VOZ = "faber"               # Voz; as opções estão em config.py
+VOICE_RATE = 190            # Velocidade da voz do Windows
 MODEL_NAME = "gemini-3.5-flash-lite"  # Modelo do Gemini
 ENVIAR_DADOS_PESSOAIS = False  # Envia notas e comandos rápidos ao Gemini
 LANGUAGE = "pt-BR"          # Idioma
@@ -116,7 +119,9 @@ LANGUAGE = "pt-BR"          # Idioma
 ## 📦 Dependências Principais
 
 - **speech_recognition** - Reconhecimento de voz
-- **pyttsx3** - Síntese de voz
+- **Piper** - Voz que roda no computador
+- **edge-tts** - Vozes da Microsoft pela internet (opcional)
+- **miniaudio** - Toca o áudio da voz
 - **google-genai** - API do Gemini
 - **customtkinter** - Interface gráfica
 - **pillow** - Desenho animado da janela

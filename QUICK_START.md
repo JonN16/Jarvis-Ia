@@ -101,7 +101,7 @@ Jarvis-Ia/
 
 3. **Customizar Voz** (edite `config.py`)
    ```python
-   VOICE_RATE = 190  # Aumenta = mais rápido
+   VOZ = "cadu"  # Outras vozes estão listadas no arquivo
    ```
 
 ## 💡 Dicas

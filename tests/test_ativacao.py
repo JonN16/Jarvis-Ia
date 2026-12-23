@@ -44,14 +44,21 @@ class TesteAtivacao(unittest.TestCase):
         self.liberar_comando = threading.Event()
         self.liberar_comando.set()
         self.comandos = 0
+        self.interrupcoes = []
+        self.falando = False
         self.microfone_livre = []
         self.status = []
         self.estados = []
 
-    def _ciclo(self):
+    def _ciclo(self, interrompeu):
+        self.interrupcoes.append(interrompeu)
         self.microfone_livre.append(not self.detector.microfone_aberto)
         self.comandos += 1
         self.liberar_comando.wait(5)
+
+    def _calar(self):
+        estava, self.falando = self.falando, False
+        return estava
 
     def _mudar_status(self, texto, estado):
         self.status.append(texto)
@@ -59,7 +66,7 @@ class TesteAtivacao(unittest.TestCase):
 
     def _iniciar(self, criar=None, ciclo=None):
         self.ativador = Ativador(ciclo or self._ciclo, self.encerrar,
-                                 criar or (lambda: self.detector), self._mudar_status)
+                                 criar or (lambda: self.detector), self._mudar_status, self._calar)
         t = threading.Thread(target=self.ativador.rodar, daemon=True)
         t.start()
         self.addCleanup(t.join, 5)
@@ -139,13 +146,55 @@ class TesteAtivacao(unittest.TestCase):
         self.assertEqual(self.comandos, 1)
 
     def test_erro_em_um_comando_nao_derruba_a_escuta(self):
-        def falhar():
+        def falhar(interrompeu):
             self.comandos += 1
             raise RuntimeError("falhou")
         self._iniciar(ciclo=falhar)
         for n in (1, 2):
             self.ativador.pedir_comando()
             self._ate(lambda: self.comandos == n and self.detector.microfone_aberto)
+
+    def test_frase_e_f9_interrompem_a_fala(self):
+        self._iniciar()
+        for n, ativar in enumerate([self.detector.ouviu_frase.set, self.ativador.pedir_comando], 1):
+            self.falando = True
+            ativar()
+            self._ate(lambda: self.comandos == n and self.detector.microfone_aberto)
+            self.assertFalse(self.falando)
+        self.ativador.pedir_comando()
+        self._ate(lambda: self.comandos == 3)
+        self.assertEqual(self.interrupcoes, [True, True, False])
+
+    def test_f9_repetido_nao_esquece_a_interrupcao(self):
+        ativador = Ativador(self._ciclo, self.encerrar, lambda: self.detector,
+                            self._mudar_status, self._calar)
+        self.falando = True
+        ativador.pedir_comando()
+        ativador.pedir_comando()
+        threading.Thread(target=ativador.rodar, daemon=True).start()
+        self.addCleanup(self.encerrar.set)
+        self._ate(lambda: self.comandos == 1)
+        self.assertEqual(self.interrupcoes, [True])
+
+    def test_f9_durante_a_pergunta_so_cala(self):
+        self.liberar_comando.clear()
+        self._iniciar()
+        self.ativador.pedir_comando()
+        self._ate(lambda: self.comandos == 1)
+        self.falando = True
+        self.ativador.pedir_comando()
+        self.assertFalse(self.falando)
+        self.liberar_comando.set()
+        self._ate(lambda: self.detector.microfone_aberto)
+        self.assertEqual(self.interrupcoes, [False])
+
+    def test_parar_durante_a_fala_nao_fecha_o_microfone(self):
+        self._iniciar()
+        self.falando = True
+        self.ativador.pausar()
+        self.assertFalse(self.falando)
+        time.sleep(0.1)
+        self.assertTrue(self.detector.microfone_aberto)
 
     def test_encerrar_termina_a_thread(self):
         t = self._iniciar()
