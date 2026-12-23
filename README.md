@@ -14,7 +14,7 @@ Um assistente de voz profissional baseado em Python que conversa usando o Gemini
 - ✅ Janela com status e último comando (CustomTkinter)
 - ✅ Controle de Windows
 - ✅ Automação de aplicativos
-- ✅ Integração com Spotify (play, pause, busca e volume)
+- ✅ Integração com Spotify Premium, sem abrir a tela ([como conectar](SPOTIFY_SETUP.md))
 - ✅ Envio de mensagens pelo WhatsApp Desktop
 - ✅ Memória e notas no Obsidian
 
