@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from core.datas import dizer_dia, extrair_duracao, extrair_momento
+from core.datas import dizer_data, dizer_dia, extrair_duracao, extrair_momento
 
 
 @dataclass
@@ -18,16 +18,20 @@ class Pedido:
     quando: datetime | None = None
     repetir: int | None = None  # em dias
     duracao: timedelta | None = None
+    # Disse "amanhã" de madrugada, e foi marcado para depois de a pessoa dormir, no mesmo dia
+    era_amanha: bool = False
 
 
 _INICIO = (r"(?:(?:jarvis|por favor|ei|oi|olá|então) )*"
            r"(?:(?:você )?(?:pode|poderia|consegue) |(?:eu )?(?:quero|queria|preciso)(?: que (?:você )?)? ?)?")
-_CRIAR = r"(?:criar?|crie|colocar?|coloque|marcar?|marque|por|pôr|põe|bota|botar|programar?|programe|ativar?|ative|ligar?|definir?|defina|inicia|iniciar?|adicionar?|adicione|faz|fazer)"
+_CRIAR = r"(?:criar?|crie|colocar?|coloque|marcar?|marque|por|pôr|põe|bota|botar|programar?|programe|ativar?|ative|ligar?|deixar?|deixe|anotar?|anote|definir?|defina|inicia|iniciar?|adicionar?|adicione|faz|fazer)"
 
 _RE_LEMBRETE = re.compile(
-    rf"{_INICIO}(?:(?P<me>me (?:lembr(?:a|e|ar)|avis(?:a|e|ar)))"
-    rf"|(?P<acorda>me (?:acord(?:a|e|ar)|despert(?:a|e|ar)))"
-    rf"|(?:{_CRIAR} )?(?:um |uma |o |a |outro )?(?:novo )?"
+    rf"{_INICIO}(?:(?P<me>me (?:lembr(?:a|e|ar)|avis(?:a|e|ar))|não (?:me )?deix(?:a|e|ar) (?:eu )?(?:me )?esquecer)"
+    rf"|(?P<acorda>me (?:acord(?:a|e|ar)|despert(?:a|e|ar))|(?:acord|despert)(?:a|e)-me)"
+    # "Quero acordar amanhã às 9"
+    rf"|(?P<acordar>(?:tenho que |eu )*(?:acordar|despertar))"
+    rf"|(?:me (?:dê|de|dá|da|dar) |(?:me )?{_CRIAR} )?(?:um |uma |o |a |outro )?(?:novo )?"
     r"(?:(?P<lembrete>lembrete)|(?P<alarme>alarme|despertador)|(?P<timer>timer|temporizador|contagem regressiva)))\b"
 )
 _RE_SO_LISTAR = re.compile(
@@ -46,6 +50,9 @@ _RE_CANCELAR = re.compile(
 # Começo do assunto: "me lembra DE beber água", "me lembra QUE tenho prova"
 _RE_ANTES_DO_ASSUNTO = re.compile(
     r"^(?:(?:de que|que|de|para|pra|com|dizendo|sobre|do|da|chamado|e)\b ?)+")
+_RE_SO_ACORDAR = re.compile(r"(?:(?:eu|me|poder|preciso|tenho que) )*(?:acordar|despertar)")
+# Até esta hora, quem diz "amanhã" ainda não dormiu e costuma falar da manhã que está chegando
+_FIM_DA_MADRUGADA = 5
 _RE_ASSUNTO_SEM_HORA = re.compile(r" (?:de \w+(?:ar|er|ir|or|ôr)(?:-\w+)?\b|que (?!eu (?:te )?(?:pedi|falei|disse)|você)\w)")
 
 
@@ -83,15 +90,27 @@ def interpretar_lembrete(comando: str, agora: datetime | None = None) -> Pedido 
         assunto = _RE_ANTES_DO_ASSUNTO.sub("", assunto)
         return Pedido("criar", "timer", assunto, agora + duracao, duracao=duracao)
 
-    tipo = "alarme" if pedido["acorda"] or pedido["alarme"] else "lembrete"
-    quando, repetir, assunto = extrair_momento(resto, agora, de_manha=bool(pedido["acorda"]))
+    acordar = bool(pedido["acorda"] or pedido["acordar"])
+    quando, repetir, assunto = extrair_momento(resto, agora, de_manha=acordar)
+    if pedido["acordar"] and (not quando or assunto):
+        return None  # "quero acordar mais disposto"
     if pedido["me"] and not quando and not _RE_ASSUNTO_SEM_HORA.match(" " + assunto):
         return None  # "me lembra quem descobriu o Brasil"
     assunto = _RE_ANTES_DO_ASSUNTO.sub("", assunto)
     assunto = re.sub(r"(?: (?:às|as|para|pra|de|em|por favor))+$", "", assunto)
+    if _RE_SO_ACORDAR.fullmatch(assunto):
+        # "Um lembrete para eu acordar às 9" é um despertador: insiste até a pessoa responder
+        acordar, assunto = True, ""
+        quando, repetir, _ = extrair_momento(resto, agora, de_manha=True)
+    tipo = "alarme" if acordar or pedido["alarme"] else "lembrete"
     if not quando:
         return Pedido("falta_hora", tipo, assunto)
-    return Pedido("criar", tipo, assunto, quando, repetir)
+    era_amanha = (agora.hour < _FIM_DA_MADRUGADA <= quando.hour and not repetir
+                  and "amanhã" in resto.split() and "amanhã" not in assunto.split()
+                  and quando.date() == agora.date() + timedelta(days=1))
+    if era_amanha:
+        quando -= timedelta(days=1)
+    return Pedido("criar", tipo, assunto, quando, repetir, era_amanha=era_amanha)
 
 
 def completar_hora(comando: str, resposta: str, agora: datetime | None = None) -> Pedido | None:
@@ -106,13 +125,21 @@ def completar_hora(comando: str, resposta: str, agora: datetime | None = None) -
     return None
 
 
+def _dizer_hora(quando: datetime) -> str:
+    if quando.minute:
+        return f"{'à' if quando.hour == 1 else 'às'} {quando.hour}:{quando:%M}"
+    if quando.hour == 0:
+        return "à meia-noite"
+    return "à 1 hora" if quando.hour == 1 else f"às {quando.hour} horas"
+
+
 def dizer_quando(quando: datetime, agora: datetime, repetir=None) -> str:
-    hora = f"às {quando:%H:%M}"
+    hora = _dizer_hora(quando)
     if repetir == 1:
         return f"todos os dias {hora}"
     if repetir == 7:
         return f"toda semana, {dizer_dia(quando.date(), quando.date() - timedelta(days=3))}, {hora}"
-    return f"{dizer_dia(quando.date(), agora.date())} {hora}"
+    return f"{dizer_data(quando.date(), agora.date())}, {hora}"
 
 
 def dizer_duracao(duracao: timedelta) -> str:

@@ -35,6 +35,7 @@ A janela roda na thread principal, como o Tkinter exige. A espera pelos comandos
 - `listener.py`: grava a fala e a transcreve com o serviço do Google.
 - `brain.py`: guarda a lista `_ETAPAS`, com a ordem em que os comandos são tentados. A primeira etapa que reconhece a frase a atende.
 - `comandos.py`: a lista do que o Jarvis faz, que o Gemini recebe para explicar sem inventar.
+- `promessas.py`: troca a resposta quando o Gemini diz que marcou ou enviou algo sem ter feito.
 - `ultimo_comando.py`: lembra dos pedidos anteriores, para refazer ou corrigir.
 - `lembretes.py`, `datas.py`, `informacoes.py` e `jupiter_comandos.py`: entendem as frases desses assuntos.
 - `actions.py`: executa a ação e só então fala, para não dizer que abriu algo que não abriu.

@@ -1,6 +1,10 @@
 """O que não é comando rápido deve ir para a IA, e só isso."""
 
+import sys
+
 import pytest
+
+from core.promessas import desmentir
 
 
 # ── brain.py devolve None ────────────────────────────────────────────
@@ -77,3 +81,52 @@ def test_mensagem_pendente_com_para_ou_nao_e_enviada(ciclo, mensagem):
 
     ciclo.controlar_whatsapp.assert_called_once_with(
         "enviar", contato="Ana", mensagem=mensagem)
+
+
+# ── A IA não pode confirmar o que não fez ────────────────────────────
+
+def _ia_responde(ciclo, acao, parametro="", resposta=""):
+    ciclo.pensar.return_value = {"acao": acao, "parametro": parametro, "resposta": resposta}
+
+
+def test_ia_reescreve_e_o_programa_marca(ciclo):
+    criar = sys.modules["services.lembretes_service"].criar
+    criar.return_value = "Alarme marcado."
+    _ia_responde(ciclo, "lembrete", "me acorda amanhã às 9")
+    ciclo.falar_comando("bota aí pra eu levantar amanhã nove horas")
+
+    assert criar.call_args.args[0].tipo == "alarme"
+    assert ciclo.executar.call_args.args[0]["resposta"] == "Alarme marcado."
+
+
+def test_lembrete_da_ia_que_nao_da_para_entender(ciclo):
+    _ia_responde(ciclo, "lembrete", "alguma coisa", "Marcado!")
+    ciclo.falar_comando("bota aí pra eu levantar")
+
+    sys.modules["services.lembretes_service"].criar.assert_not_called()
+    assert "Não consegui marcar" in ciclo.executar.call_args.args[0]["resposta"]
+
+
+def test_ia_que_so_diz_que_marcou_e_desmentida(ciclo):
+    _ia_responde(ciclo, "falar", resposta="Lembrete definido para amanhã às nove horas da manhã.")
+    ciclo.falar_comando("bota aí pra eu levantar amanhã nove horas")
+
+    assert ciclo.executar.call_args.args[0]["resposta"].startswith("Não marquei")
+
+
+@pytest.mark.parametrize("resposta", [
+    "Pronto, marquei seu alarme para as 9.", "Pode deixar que eu te acordo às 9.",
+    "Certo, seu lembrete para amanhã foi criado.", "Mensagem enviada para Ana.", "Aumentei o volume para você.",
+])
+def test_promessas_falsas(resposta):
+    assert desmentir(resposta)
+
+
+@pytest.mark.parametrize("resposta", [
+    "Se o Jarvis estiver aberto no computador, eu vou te acordar com um aviso.",
+    "Não consigo marcar isso. Para marcar um alarme, diga me acorda às 9.",
+    "O despertador foi inventado em 1787.", "A música foi criada por Tom Jobim em 1962.",
+    "Quer que eu marque um alarme?",
+])
+def test_respostas_comuns_ficam_como_estao(resposta):
+    assert desmentir(resposta) is None

@@ -48,6 +48,7 @@ core/
   brain.py         Order in which commands are tried
   rapidos/         Commands, one module per subject
   lembretes.py     Understands reminder requests
+  promessas.py     Stops the AI from claiming actions it did not take
   datas.py         Dates and times in spoken Portuguese
   voice.py         Speech queue that can be interrupted
   wake_word.py     Local wake word detection

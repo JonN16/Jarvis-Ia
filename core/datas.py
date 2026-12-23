@@ -197,3 +197,10 @@ def dizer_dia(dia: date, hoje: date) -> str:
     if 0 < distancia < 7:
         return nome
     return f"{nome}, dia {dia.day} de {_MESES[dia.month - 1]}"
+
+
+def dizer_data(dia: date, hoje: date) -> str:
+    """Diz também o número do dia, para não haver dúvida (amanhã, quinta, dia 24)"""
+    relativo = {0: "hoje, ", 1: "amanhã, "}.get((dia - hoje).days, "")
+    mes = "" if (dia.year, dia.month) == (hoje.year, hoje.month) else f" de {_MESES[dia.month - 1]}"
+    return f"{relativo}{_DIAS_SEMANA[dia.weekday()]}, dia {dia.day}{mes}"

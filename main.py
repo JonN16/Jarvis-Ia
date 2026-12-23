@@ -13,7 +13,8 @@ from core.rapidos.whatsapp import (
     responder_contato_whatsapp
 )
 from core.informacoes import interpretar_tempo, limpar_cidade
-from core.lembretes import completar_hora
+from core.lembretes import completar_hora, interpretar_lembrete
+from core.promessas import desmentir
 from core.ultimo_comando import (
     DEPENDEM_DO_ANTERIOR, SOBRE_ANTERIORES, Registro, achar_tocado, descrever, e_arriscado,
     eh_sim, interpretar, listar, playlist_nova, tipo_citado
@@ -312,6 +313,18 @@ def _entregar(comando, resultado):
         _encerrar.set()
 
 
+def _marcar_pela_ia(resultado):
+    """A IA só reescreve o pedido de lembrete; quem marca e confirma é o programa"""
+    pedido = interpretar_lembrete(resultado["parametro"])
+    if pedido and pedido.acao in ("criar", "falta_hora"):
+        marcado = tratar_lembrete(pedido, resultado["parametro"])
+    else:
+        marcado = {"acao": "falar", "parametro": "",
+                   "resposta": "Não consegui marcar. Diga, por exemplo, me acorda amanhã às 9."}
+    corrigir_ultima_resposta(resultado["resposta"], marcado["resposta"])
+    return marcado
+
+
 def _obter_resultado(comando, anterior=None):
     """
     Executa o comando rápido ou consulta a IA. anterior é o pedido que veio
@@ -348,12 +361,19 @@ def _obter_resultado(comando, anterior=None):
     # ── Passo 3: Gemini ───────────────────────────────────────────
     print("[Info] Consultando Gemini...")
     resultado = pensar(comando, contexto_obsidian)
+    if resultado["acao"] == "lembrete":
+        return _marcar_pela_ia(resultado)
 
     # Se pediram para abrir algo e a IA só respondeu, nada abriu, diga o que
     # ela disser ("Abrindo a nuvem para você")
     app = extrair_app(comando)
     if app and resultado["acao"] == "falar":
         aviso = avisar_nao_encontrado(app)
+        corrigir_ultima_resposta(resultado["resposta"], aviso)
+        resultado["resposta"] = aviso
+
+    # Também não deixa a IA dizer que marcou ou enviou algo quando só respondeu
+    elif resultado["acao"] == "falar" and (aviso := desmentir(resultado["resposta"])):
         corrigir_ultima_resposta(resultado["resposta"], aviso)
         resultado["resposta"] = aviso
 

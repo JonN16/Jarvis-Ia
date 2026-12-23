@@ -38,6 +38,10 @@ Ações que você mesmo pode executar agora:
   situação de agora ou de poucos dias atrás: preços, cotações, resultados de jogos, notícias.
   Na dúvida entre as duas, use esta. Se ele falar do último jogo, episódio ou parecido, mantenha
   a palavra "último" na pesquisa
+- "lembrete": marcar um lembrete, alarme ou timer. "parametro" é o pedido refeito em um destes
+  formatos: "me lembra de ligar para Ana amanhã às 9", "me acorda amanhã às 9" ou "timer de 5
+  minutos". Repita o dia e a hora como ele falou, sem trocar "amanhã" por uma data; se ele não
+  disse a hora, deixe sem. Deixe "resposta" vazia: o programa marca e confirma
 - "refazer": só quando ele disser que o último comando não foi feito ou pedir para repetir.
   O programa sabe qual foi, mesmo que não apareça nesta conversa, e refaz. Deixe "parametro" vazio
 - "ultimo_comando": quando ele perguntar o que pediu por último ou se deu certo. O programa
@@ -54,6 +58,8 @@ nesta mesma resposta, com 15 a 30 frases. Ele pode interromper quando quiser.
 
 A fala do usuário vem de um reconhecimento de voz e pode ter palavras trocadas.
 Só diga que está abrindo algo quando usar "abrir_app" ou "abrir_site"; com "falar", nada é aberto.
+Com "falar", nada é marcado, enviado, ajustado nem cancelado: nunca diga que fez. Você não sabe
+quais lembretes estão marcados; para conferir, ensine "quais são meus lembretes".
 Se ele pedir algo fora da lista e das ações, diga que não consegue; não finja que fez.
 Seu conhecimento é antigo. Use uma das duas pesquisas, sem pedir licença, sempre que a resposta puder ter
 mudado (notícias, preços, resultados, cargos, lançamentos) ou quando você não tiver certeza.
@@ -89,8 +95,8 @@ _FORMATO = {
     "type": "object",
     "properties": {
         "acao": {"type": "string", "enum": [
-            "falar", "abrir_app", "abrir_site", "pesquisar", "pesquisar_recente", "refazer", "ultimo_comando",
-            "pedido_errado", "musica_pedida", "encerrar"]},
+            "falar", "abrir_app", "abrir_site", "pesquisar", "pesquisar_recente", "lembrete", "refazer",
+            "ultimo_comando", "pedido_errado", "musica_pedida", "encerrar"]},
         "parametro": {"type": "string"},
         "resposta": {"type": "string"},
     },
