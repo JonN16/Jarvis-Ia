@@ -8,6 +8,7 @@ import pytest
 
 from core.ativacao import Ativador, Estado
 from core.continuacao import CHAMOU, CapturaFala, eh_despedida, parece_pedido, tirar_chamado
+from tests.apoio import da_ia  # noqa: E402
 
 
 # ── Separar a fala do silêncio ───────────────────────────────────────
@@ -118,7 +119,7 @@ def test_nada_a_atender_encerra_em_silencio(ciclo, continuar, fala):
 
 
 def test_conversa_ao_lado_nao_deixa_rastro(ciclo, servicos, continuar):
-    ciclo.pensar.return_value = {"acao": "ignorar", "parametro": "", "resposta": ""}
+    ciclo.pensar.return_value = da_ia("ignorar", "", "")
     assert not continuar("vou dormir")
     assert servicos.acionados() == set()
     ciclo.executar.assert_not_called()
@@ -133,18 +134,22 @@ def test_pergunta_continua_a_conversa_com_a_ia(ciclo, continuar):
 
 
 def test_ia_reconhece_um_comando(ciclo, servicos, continuar):
-    ciclo.pensar.return_value = {"acao": "comando", "parametro": "", "resposta": ""}
+    ciclo.pensar.return_value = da_ia("comando", "status do sistema")
     assert continuar("queria saber a bateria")
     servicos.controlar_sistema.assert_called_once_with("info_sistema")
 
 
-@pytest.mark.parametrize("fala, acao_da_ia", [
-    ("desligar o computador", None), ("quero dormir", "comando"), ("já pode sair", "encerrar")])
-def test_o_que_faz_estrago_pede_confirmacao(ciclo, servicos, continuar, fala, acao_da_ia):
-    ciclo.pensar.return_value = {"acao": acao_da_ia, "parametro": "", "resposta": ""}
+@pytest.mark.parametrize("fala, da_acao, pergunta", [
+    ("desligar o computador", None, "Posso desligar o computador?"),
+    ("quero dormir", ("comando", "suspender"), "Posso suspender o computador?"),
+    ("fecha logo esse negócio de navegador porque eu não aguento mais", ("comando", "fechar chrome"),
+     "Posso fechar chrome?"),
+    ("já pode sair", ("encerrar",), "Quer que eu me desligue?")])
+def test_o_que_faz_estrago_pede_confirmacao(ciclo, servicos, continuar, fala, da_acao, pergunta):
+    ciclo.pensar.return_value = da_ia(*da_acao or ())
     assert continuar(fala)
     assert servicos.acionados() == set()
-    assert "Você quer que eu faça isto" in ciclo.executar.call_args[0][0]["resposta"]
+    assert ciclo.executar.call_args[0][0]["resposta"] == pergunta
     assert continuar("não")
     assert servicos.acionados() == set()
 

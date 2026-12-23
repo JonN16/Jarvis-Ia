@@ -11,3 +11,9 @@ def esquecer_modulos():
     for nome in list(sys.modules):
         if nome in ("main", "core.brain", "core.actions") or nome.startswith("core.rapidos"):
             del sys.modules[nome]
+
+
+def da_ia(acao="falar", parametro="", resposta="", **outros):
+    """O que pensar() devolve quando a IA escolhe uma ação ou, com "falar", só responde"""
+    acoes = [] if acao == "falar" else [{"nome": acao, "parametro": parametro}]
+    return {"acoes": acoes, "resposta": resposta, **outros}

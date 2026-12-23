@@ -22,6 +22,9 @@ INTERVALO = timedelta(seconds=20)
 
 _trava = threading.RLock()
 
+# O último timer desde que o Jarvis abriu, para "reinicia o timer" valer mesmo depois de ele acabar
+_ultimo_timer: dict | None = None
+
 
 def _carregar() -> list[dict]:
     try:
@@ -52,11 +55,16 @@ def _descrever(item: dict, agora: datetime) -> str:
 
 
 def criar(pedido: Pedido) -> str:
+    global _ultimo_timer
     agora = datetime.now()
+    item = {"tipo": pedido.tipo, "texto": pedido.texto, "quando": pedido.quando,
+            "repetir": pedido.repetir, "do_modo": pedido.do_modo}
+    if pedido.duracao:
+        item["duracao"] = pedido.duracao.total_seconds()
     with _trava:
-        _salvar(_carregar() + [{"tipo": pedido.tipo, "texto": pedido.texto,
-                                "quando": pedido.quando, "repetir": pedido.repetir,
-                                "do_modo": pedido.do_modo}])
+        _salvar(_carregar() + [item])
+        if pedido.tipo == "timer":
+            _ultimo_timer = item
     if pedido.tipo == "timer":
         return f"Timer de {dizer_duracao(pedido.duracao)} contando."
     quando = dizer_quando(pedido.quando, agora, pedido.repetir)
@@ -68,6 +76,33 @@ def criar(pedido: Pedido) -> str:
         outro = dizer_data(pedido.quando.date() + timedelta(days=1), pedido.quando.date()).removeprefix("amanhã, ")
         frase += f" Se era para {outro}, cancele o {pedido.tipo} e peça de novo dizendo {outro.split(',')[0]}."
     return f"{frase} Só aviso com o Jarvis aberto e o computador ligado, sem suspender."
+
+
+def _citado(item: dict, fala: str) -> bool:
+    """Se a fala cita o assunto do timer ("de estudo" para o do "modo estudo")"""
+    assunto = {p for p in item["texto"].lower().split() if len(p) > 3 and p != "modo"}
+    return bool(assunto & set(fala.lower().split()))
+
+
+def reiniciar_timer(fala: str = "", duracao: timedelta | None = None) -> str | None:
+    """
+    Recomeça a contagem do timer citado na fala ou, sem um citado, a do mais novo.
+    None se não há nenhum para recomeçar.
+    """
+    global _ultimo_timer
+    with _trava:
+        itens = _carregar()
+        timers = [i for i in itens if i["tipo"] == "timer"]
+        antigo = next((i for i in reversed(timers) if _citado(i, fala)), timers[-1] if timers else _ultimo_timer)
+        if not antigo:
+            return None
+        segundos = duracao.total_seconds() if duracao else antigo.get("duracao")
+        if not segundos:  # marcado por uma versão antiga, que não guardava a duração
+            return None
+        novo = {**antigo, "duracao": segundos, "quando": datetime.now() + timedelta(seconds=segundos)}
+        _salvar([i for i in itens if i is not antigo] + [novo])
+        _ultimo_timer = novo
+    return f"Recomecei o timer: {dizer_duracao(timedelta(seconds=segundos))}, contando de agora."
 
 
 def listar(so_hoje=False) -> str:

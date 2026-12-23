@@ -1,6 +1,7 @@
 """Pedidos ao Muse, o agente da Meta, que vão para a conversa dele no WhatsApp"""
 
 import pytest
+from tests.apoio import da_ia  # noqa: E402
 
 
 @pytest.mark.parametrize("frase, pedido", [
@@ -179,7 +180,7 @@ def test_sem_o_sim_nao_envia(ciclo, fala):
 
 
 def test_a_ia_so_escreve_o_texto(ciclo):
-    ciclo.pensar.return_value = {"acao": "muse", "parametro": "me lembrar da prova amanhã", "resposta": ""}
+    ciclo.pensar.return_value = da_ia("muse", "me lembrar da prova amanhã", "")
     ciclo.falar_comando("faz isso para mim então")
     assert ciclo.executar.call_args.args[0]["resposta"] == "Posso mandar pro Muse: me lembrar da prova amanhã?"
     ciclo.controlar_whatsapp.assert_not_called()

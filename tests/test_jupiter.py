@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core.jupiter_comandos import interpretar  # noqa: E402
 from services import jupiter_leitura as leitura  # noqa: E402
 from services import jupiter_service as servico  # noqa: E402
+from tests.apoio import da_ia  # noqa: E402
 
 _ID = "tableGradeHoraria"
 _COLUNAS = [{"nome": f"{_ID}_{n}", "titulo": n} for n in ("ini", "fim", *leitura.DIAS)]
@@ -251,7 +252,7 @@ class TestePrivacidade(unittest.TestCase):
                 self.addCleanup(sys.modules.pop, nome, None)
             principal = importlib.import_module("main")
             gemini = sys.modules["services.gemini_service"]
-            respostas = [{"acao": "pesquisar", "parametro": "cotação do dólar hoje", "resposta": ""},
+            respostas = [da_ia("pesquisar", "cotação do dólar hoje"),
                          {"resposta": "Cinco reais."}]
             with patch.object(principal, "responder_jupiter", return_value="7,5 em Cálculo"), \
                     patch.object(gemini, "_consultar", side_effect=respostas) as consultar, \

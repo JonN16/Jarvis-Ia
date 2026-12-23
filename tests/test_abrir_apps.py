@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.comandos import COMANDOS, extrair_app  # noqa: E402
+from tests.apoio import da_ia  # noqa: E402
 
 _SIMULADOS = [
     "pyautogui", "keyboard", "config", "core.listener", "core.voice", "core.memory",
@@ -111,6 +112,7 @@ class TesteCiclo(unittest.TestCase):
 
         self.abrir_app = self.mocks["services.app_finder"].abrir_app
         self.pensar = self.mocks["services.gemini_service"].pensar
+        self.mocks["services.gemini_service"].repensar.return_value = None
         self.mocks["services.obsidian_service"].buscar_aprendizado.return_value = []
         self.falas = []
         falar = self.mocks["core.voice"].falar
@@ -120,11 +122,11 @@ class TesteCiclo(unittest.TestCase):
         self.falas.clear()
         self.main.ouvir.return_value = frase
         self.main.ciclo_de_comando()
-        self.assertEqual(self.falas[0], "Diga seu comando.")
+        self.assertIn(self.falas[0], self.main.CHAMADAS)
         return self.falas[1:]
 
     def _ia(self, acao, parametro="", resposta="Abrindo a nuvem para você."):
-        self.pensar.return_value = {"acao": acao, "parametro": parametro, "resposta": resposta}
+        self.pensar.return_value = da_ia(acao, parametro, resposta)
 
     def test_abre_direto_sem_a_ia(self):
         self.assertEqual(self._dizer("abrir o aplicativo claude"), ["Abrindo Claude"])
@@ -149,8 +151,7 @@ class TesteCiclo(unittest.TestCase):
         self._ia("abrir_app", "cloud", "Abrindo o aplicativo Cloud.")
         fala, = self._dizer("abrir o aplicativo cloud")
         self.assertIn("Não consegui abrir Claude", fala)
-        self.mocks["services.gemini_service"].corrigir_ultima_resposta.assert_called_once_with(
-            "Abrindo o aplicativo Cloud.", fala)
+        self.assertIn(fala, self.mocks["services.gemini_service"].anotar_resultado.call_args.args[0])
 
     def test_so_fala_depois_de_abrir(self):
         self._ia("abrir_app", "steam", "Abrindo a Steam.")

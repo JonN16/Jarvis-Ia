@@ -40,8 +40,7 @@ def desmentir(resposta: str) -> str | None:
             continue
         afirmacao = _RE_NAO_AFIRMA.sub("", frase)
         if _RE_LEMBRETE.search(afirmacao):
-            return ("Não marquei nem mudei nenhum lembrete agora. Para marcar, diga, por exemplo, "
-                    "me acorda amanhã às 9. Para conferir, diga quais são meus lembretes.")
+            return "Não marquei nada ainda. O que é para marcar, e para quando?"
         if _RE_OUTRA.match(afirmacao):
-            return "Não consegui fazer isso. Peça de novo com outras palavras."
+            return "Isso eu não consegui fazer. Me explica de outro jeito?"
     return None

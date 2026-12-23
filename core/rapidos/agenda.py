@@ -6,7 +6,7 @@ from core.informacoes import eh_resumo_do_dia, interpretar_noticias, interpretar
 from core.lembretes import interpretar_lembrete
 from core.rapidos.respostas import dizer
 from services.lembretes_service import (
-    criar as criar_lembrete, listar as listar_lembretes, cancelar as cancelar_lembrete
+    criar as criar_lembrete, listar as listar_lembretes, cancelar as cancelar_lembrete, reiniciar_timer
 )
 from services.noticias_service import manchetes
 from services.tempo_service import cidade_salva, prever
@@ -19,6 +19,12 @@ def tratar_lembrete(pedido, comando: str) -> dict:
         return dizer(listar_lembretes())
     if pedido.acao == "cancelar":
         return dizer(cancelar_lembrete(pedido.tipo, pedido.texto))
+    if pedido.acao == "reiniciar":
+        feito = reiniciar_timer(pedido.texto, pedido.duracao)
+        if feito:
+            return dizer(feito)
+        return {"acao": "aguardar", "tipo": "lembrete_hora", "mensagem": "timer",
+                "resposta": "Não tem timer para recomeçar. Quer um de quanto tempo?"}
     if pedido.acao == "falta_hora":
         pergunta = "De quanto tempo?" if pedido.tipo == "timer" else "Para que horas?"
         return {"acao": "aguardar", "tipo": "lembrete_hora", "mensagem": comando, "resposta": pergunta}

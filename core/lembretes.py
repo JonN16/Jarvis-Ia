@@ -12,7 +12,7 @@ from core.datas import dizer_data, dizer_dia, extrair_duracao, extrair_momento
 
 @dataclass
 class Pedido:
-    acao: str  # "criar", "falta_hora", "listar" ou "cancelar"
+    acao: str  # "criar", "falta_hora", "listar", "cancelar" ou "reiniciar" (só timers)
     tipo: str = "lembrete"  # "lembrete", "alarme" ou "timer"
     texto: str = ""
     quando: datetime | None = None
@@ -49,6 +49,14 @@ _RE_CANCELAR = re.compile(
     r"(?P<todos>tod[oa]s )?(?:(?:o|os|a|as|meu|meus|esse|último) )*"
     r"(?P<tipo>lembretes?|alarmes?|despertador|timers?|temporizador)\b(?P<resto>.*)"
 )
+# "Reinicia o timer", "reiniciou o timer de estudo de novo porque vou começar agora" (o
+# reconhecimento de voz troca "reinicia" por "reiniciou"), "começa o timer do zero"
+_NOME_TIMER = r"(?:(?:o|esse|este|meu|a|aquele) )*(?:timer|temporizador|cronômetro|contagem)\b"
+_DO_ZERO = r"(?:de novo|novamente|outra vez|do zero|do começo|do início)"
+_RE_REINICIAR = re.compile(
+    rf"{_INICIO}(?:(?:reinici|recome[çc]|reset|zer)\w*(?: {_DO_ZERO})? {_NOME_TIMER}(?P<resto>.*)"
+    rf"|(?:começ|comec|inici|lig|coloc|bot|cont)\w* (?:{_DO_ZERO} {_NOME_TIMER}(?P<resto2>.*)"
+    rf"|{_NOME_TIMER}(?P<resto3>.*?) {_DO_ZERO}.*))")
 # Começo do assunto: "me lembra DE beber água", "me lembra QUE tenho prova"
 _RE_ANTES_DO_ASSUNTO = re.compile(
     r"^(?:(?:de que|que|de|para|pra|com|dizendo|sobre|do|da|chamado|e)\b ?)+")
@@ -79,6 +87,12 @@ def interpretar_lembrete(comando: str, agora: datetime | None = None) -> Pedido 
         resto = _RE_ANTES_DO_ASSUNTO.sub("", cancelar["resto"].strip())
         todos = cancelar["todos"] or cancelar["tipo"].endswith("s")
         return Pedido("cancelar", _tipo(cancelar["tipo"]), "todos" if todos else resto)
+
+    reiniciar = _RE_REINICIAR.fullmatch(texto)
+    if reiniciar:
+        resto = next((r for r in reiniciar.groups() if r), "").strip()
+        duracao, _ = extrair_duracao(resto, exigir_prefixo=False)
+        return Pedido("reiniciar", "timer", resto, duracao=duracao)
 
     pedido = _RE_LEMBRETE.match(texto)
     if not pedido:

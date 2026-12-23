@@ -5,6 +5,7 @@ import sys
 import pytest
 
 from core.promessas import desmentir
+from tests.apoio import da_ia  # noqa: E402
 
 
 # ── brain.py devolve None ────────────────────────────────────────────
@@ -40,7 +41,7 @@ def test_pergunta_vai_para_a_ia(ciclo):
     ciclo.falar_comando("me conte uma piada")
 
     ciclo.pensar.assert_called_once_with("me conte uma piada", None)
-    ciclo.executar.assert_called_once_with(ciclo.pensar.return_value)
+    assert ciclo.executar.call_args.args[0]["resposta"] == "resposta da IA"
 
 
 def test_comando_rapido_nao_consulta_a_ia(ciclo, servicos):
@@ -86,7 +87,7 @@ def test_mensagem_pendente_com_para_ou_nao_e_enviada(ciclo, mensagem):
 # ── A IA não pode confirmar o que não fez ────────────────────────────
 
 def _ia_responde(ciclo, acao, parametro="", resposta=""):
-    ciclo.pensar.return_value = {"acao": acao, "parametro": parametro, "resposta": resposta}
+    ciclo.pensar.return_value = da_ia(acao, parametro, resposta)
 
 
 def test_ia_reescreve_e_o_programa_marca(ciclo):
@@ -104,7 +105,7 @@ def test_lembrete_da_ia_que_nao_da_para_entender(ciclo):
     ciclo.falar_comando("bota aí pra eu levantar")
 
     sys.modules["services.lembretes_service"].criar.assert_not_called()
-    assert "Não consegui marcar" in ciclo.executar.call_args.args[0]["resposta"]
+    assert "Não consegui" in ciclo.executar.call_args.args[0]["resposta"]
 
 
 def test_ia_que_so_diz_que_marcou_e_desmentida(ciclo):

@@ -104,7 +104,8 @@ class TesteInterpretar(unittest.TestCase):
     def test_listar_e_cancelar(self):
         for frase, esperado in [
             ("quais são meus lembretes", ("listar", "")), ("meus lembretes", ("listar", "")),
-            ("quanto falta para o timer", ("listar", "")),
+            ("quanto falta para o timer", ("listar", "")), ("reinicia o timer", ("reiniciar", "")),
+            ("zera o timer", ("reiniciar", "")), ("começa o timer de novo", ("reiniciar", "")),
             ("cancelar o timer", ("cancelar", "")), ("cancela o lembrete de beber água", ("cancelar", "beber água")),
             ("cancelar todos os lembretes", ("cancelar", "todos")), ("desliga o alarme", ("cancelar", "")),
         ]:
@@ -207,6 +208,24 @@ class TesteServico(unittest.TestCase):
         servico.cancelar("lembrete", "todos")
         self.assertIn("nenhum lembrete", servico.listar())
         self.assertIn("Não encontrei", servico.cancelar("alarme"))
+
+    def test_reiniciar_o_timer(self):
+        servico._ultimo_timer = None
+        self.assertIsNone(servico.reiniciar_timer())
+        comeco = datetime.now()
+        for minutos, texto in ((50, "modo estudo"), (5, "arroz")):
+            servico.criar(Pedido("criar", "timer", texto, comeco - timedelta(minutes=9),
+                                 duracao=timedelta(minutes=minutos)))
+        self.assertIn("50 minutos", servico.reiniciar_timer("de estudo de novo"))
+        timers = {i["texto"]: i["quando"] for i in servico._carregar()}
+        self.assertEqual(len(timers), 2)
+        self.assertGreater(timers["modo estudo"], comeco + timedelta(minutes=49))
+        self.assertLess(timers["arroz"], comeco)
+        # Mesmo depois de acabar, o último ainda pode recomeçar
+        servico.cancelar("timer", "todos")
+        self.assertIn("50 minutos", servico.reiniciar_timer())
+        self.assertIn("10 minutos", servico.reiniciar_timer(duracao=timedelta(minutes=10)))
+        self.assertEqual(len(servico._carregar()), 1)
 
     def test_arquivo_estragado_nao_e_perdido(self):
         servico.ARQUIVO.write_text("{estragado", encoding="utf-8")

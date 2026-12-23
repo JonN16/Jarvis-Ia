@@ -12,6 +12,7 @@ import time
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from tests.apoio import da_ia  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -114,8 +115,8 @@ class TesteEncerrar(unittest.TestCase):
         app.join(5)
         self.assertFalse(app.is_alive(), "main() deveria ter terminado")
         # A despedida terminou de ser falada antes de main() retornar, uma vez só
-        self.assertEqual(self.falas[-1], "Desligando sistemas. Até logo.")
-        self.assertEqual(sum("Desligando" in f for f in self.falas), 1)
+        self.assertEqual(self.falas[-1], "Até mais!")
+        self.assertEqual(sum("Até mais" in f for f in self.falas), 1)
         self.mocks["keyboard"].unhook_all_hotkeys.assert_called_once()
 
     def test_voz_encerrar_fecha_depois_da_despedida(self):
@@ -147,15 +148,14 @@ class TesteEncerrar(unittest.TestCase):
 
     def test_encerrar_decidido_pela_ia_fecha(self):
         app = self._iniciar()
-        self.mocks["services.gemini_service"].pensar.return_value = {
-            "acao": "encerrar", "parametro": "", "resposta": "Certo."}
+        self.mocks["services.gemini_service"].pensar.return_value = da_ia("encerrar", "", "Certo.")
         with patch.object(self.main, "obter_contexto_obsidian", return_value=""):
             self._dizer("vamos parar por hoje")
         self._confirmar_encerrado(app)
 
     def _perguntar(self, enviar):
         ia = self.mocks["services.gemini_service"]
-        ia.pensar.return_value = {"acao": "falar", "parametro": "", "resposta": "Certo."}
+        ia.pensar.return_value = da_ia("falar", "", "Certo.")
         with patch.object(self.main, "ENVIAR_DADOS_PESSOAIS", enviar), \
              patch.object(self.main, "obter_contexto_obsidian", return_value="nota pessoal"), \
              patch.object(self.main, "falar"), patch.object(self.main, "executar"), \
@@ -242,7 +242,9 @@ class TesteEncerrar(unittest.TestCase):
              patch.object(self.main, "falar", lambda t, aguardar=False: ordem.append((t, aguardar))), \
              patch.object(self.main, "ouvir", lambda: ordem.append("ouvir")):
             self.main.ciclo_de_comando()
-        self.assertEqual(ordem, ["calibrar", ("Diga seu comando.", True), "ouvir"])
+        self.assertEqual([ordem[0], ordem[2]], ["calibrar", "ouvir"])
+        self.assertIn(ordem[1][0], self.main.CHAMADAS)
+        self.assertTrue(ordem[1][1])
 
     def test_despedida_nao_trava_se_a_voz_falhar(self):
         with patch.object(self.voice, "_dizer", lambda *_: time.sleep(3)), \

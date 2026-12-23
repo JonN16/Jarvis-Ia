@@ -108,6 +108,8 @@ def test_volume(servicos, frase, chamada):
     ("que horas são", ("hora_data",)),
     ("desligar o computador", ("desligar", 10)),
     ("desligar o computador em 30", ("desligar", "30")),
+    ("desligar o computador em 30 minutos", ("desligar", "1800")),
+    ("desligar o computador em 45 segundos", ("desligar", "45")),
     ("reiniciar o computador", ("reiniciar",)),
     ("cancelar desligamento", ("cancelar_desligamento",)),
     ("suspender", ("suspender",)),

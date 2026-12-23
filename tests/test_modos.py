@@ -7,6 +7,7 @@ from unittest.mock import call
 import pytest
 
 from services import lembretes_service, modos_service
+from tests.apoio import da_ia  # noqa: E402
 
 
 @pytest.fixture
@@ -241,8 +242,7 @@ def test_guardar_mantem_o_resto_do_arquivo(modos):
 
 def test_ia_reescreve_a_troca(ciclo, servicos):
     servicos.controlar_spotify.return_value = {"sucesso": True, "mensagem": "a playlist Mix Amor"}
-    ciclo.pensar.return_value = {"acao": "mudar_modo", "resposta": "",
-                                 "parametro": "troca a playlist do modo estudo para mix amor"}
+    ciclo.pensar.return_value = da_ia("mudar_modo", "troca a playlist do modo estudo para mix amor")
     ciclo.falar_comando("essas aí não dão pra estudar não, prefiro mix amor")
     assert "agora toca a playlist Mix Amor" in ciclo.executar.call_args.args[0]["resposta"]
     assert _playlist() == "mix amor"
@@ -349,8 +349,8 @@ def test_nao_muda_o_modo_sem_ser_pedido(modos, frase):
 
 def test_ia_separa_varias_mudancas(ciclo, servicos):
     servicos.controlar_spotify.return_value = {"sucesso": True, "mensagem": "a playlist Mix Amor"}
-    ciclo.pensar.return_value = {"acao": "mudar_modo", "resposta": "", "parametro":
-                                 "coloca o discord no modo estudo; troca a playlist do modo estudo para mix amor; xyz"}
+    ciclo.pensar.return_value = da_ia(
+        "mudar_modo", "coloca o discord no modo estudo; troca a playlist do modo estudo para mix amor; xyz")
     ciclo.falar_comando("quando eu pedir o modo estudo abre o discord e toca a playlist mix amor")
     assert ciclo.executar.call_args.args[0]["resposta"] == (
         "Pronto, o modo estudo agora abre claude e discord. "

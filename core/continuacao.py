@@ -7,6 +7,7 @@ não tratar como pedido o que não é para ele.
 import re
 from collections import deque
 
+from core.conversa import pergunta_o_que_toca
 from core.ultimo_comando import interpretar
 
 # Devolvido por quem escuta quando a pessoa disse "hey jarvis" em vez de só falar
@@ -111,7 +112,7 @@ _RE_PEDIDO = re.compile(
     r"|(?:troca|troque|trocar|muda|mude|mudar) (?:a |as )?(?:músicas?|playlist)\b|(?:usa|use|usar) (?:essa|a) playlist\b"
     r"|volume\b|brilho\b|timer\b|playlist \w|próxima música|música anterior|obsidian\b|spotify\b"
     r"|previsão do tempo|notícias\b|resumo do dia|vai chover\b|que horas são$|que dia é hoje$"
-    r"|esquece tudo|(?:limpar|nova|recomeçar|zerar) (?:histórico|conversa)\b"
+    r"|(?:recome[çc]|zer)\w+ (?:o |esse )?(?:timer|temporizador)\b|esquece tudo|(?:limpar|nova|recomeçar|zerar) (?:histórico|conversa)\b"
     r"|(?:(?:ativa|ativar|inicia|iniciar) (?:o )?)?modo (?!de\b)\w+$|(?:pede|peça|pedir|pergunta|pergunte|fala|manda) (?:pro|para o|pra|ao) muse\b"
     r"|quais (?:são |foram )?(?:as |os )?(?:minhas|meus)\b)"
 )
@@ -125,4 +126,4 @@ def parece_pedido(fala: str) -> bool:
     """True quando a frase é claramente um comando do Jarvis, e não uma conversa ao lado"""
     texto = _limpar(fala)
     return texto == "encerrar" or interpretar(fala) is not None or _RE_PEDIDO.match(texto) is not None \
-        or _RE_MUDA_MODO.search(texto) is not None
+        or _RE_MUDA_MODO.search(texto) is not None or pergunta_o_que_toca(fala)

@@ -17,7 +17,7 @@ Assistente de voz para Windows que entende português. Diga "hey jarvis" e peça
 - Lê suas aulas no JúpiterWeb da USP, sem guardar a senha ([como conectar](docs/JUPITER.md))
 - Abre programas e controla janelas, volume, brilho e energia
 - Guarda notas e informações no Obsidian
-- Conversa e pesquisa na internet com o Gemini, no uso gratuito
+- Conversa com o Gemini, no uso gratuito: ele entende o que você quer sem a frase certa, faz com os comandos acima e pesquisa na internet
 
 ## Como abrir
 
@@ -60,7 +60,7 @@ Os avisos só tocam com o Jarvis aberto e o computador ligado. Se a hora passar 
 
 Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita. O mesmo vale para o que for dito nos segundos em que ele espera você continuar, mesmo que não seja com ele; se não parecer um comando, o texto também vai para o Gemini, que decide se deve ignorar.
 
-Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, junto com as últimas perguntas e respostas da conversa. No uso gratuito, o Google usa esse conteúdo para melhorar os produtos dele, e revisores humanos podem ler. Não diga senhas nem dados pessoais nessas conversas.
+Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, junto com as últimas perguntas e respostas da conversa. No uso gratuito, o Google usa esse conteúdo para melhorar os produtos dele, e revisores humanos podem ler. Não diga senhas nem dados pessoais nessas conversas. Quando o Gemini escolhe um comando, ele só fica sabendo se deu certo, e não o que o Jarvis respondeu. Fechar programas, desligar e enviar mensagens sempre esperam o seu "sim".
 
 O Jarvis lembra dos últimos comandos enquanto está aberto. Diga "você não fez o último comando que eu pedi" ou "tenta de novo" para ele refazer, ou "qual foi o último comando" para ouvir o que você pediu e o que ele respondeu. "Volta para a música que eu pedi" toca de novo a última que você pediu pelo nome, "volta para a playlist anterior" faz o mesmo com playlists, e "não foi essa música que eu pedi" tenta a anterior. Se você disser que algo saiu errado, ele não repete: conta o que entendeu e pede para você dizer de outro jeito. Antes de repetir uma mensagem de WhatsApp, fechar um programa ou desligar o computador, ele pergunta. Essa memória não vai para o Gemini. O log, em `logs/`, também tem o que você pediu e fica só no seu computador.
 

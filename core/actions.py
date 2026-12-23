@@ -1,8 +1,8 @@
 import webbrowser
+
 from core.comandos import avisar_nao_encontrado, corrigir_nome_app
 from core.voice import falar
 from services.app_finder import abrir_app
-from services.gemini_service import corrigir_ultima_resposta
 
 
 def _abrir_site(url):
@@ -12,33 +12,23 @@ def _abrir_site(url):
     return url.startswith(("https://", "http://")) and webbrowser.open(url)
 
 
-def executar(resultado):
-    """
-    Executa a ação e fala o resultado. Abrir vem antes da fala, para o Jarvis
-    nunca dizer que abriu algo que não abriu. Se falhar, troca a resposta do resultado.
-    """
-    acao = resultado.get("acao")
-    parametro = resultado.get("parametro", "")
-    resposta = resultado.get("resposta", "")
-    falha = None
-
+def abrir(acao, nome):
+    """Abre um aplicativo ou um site que a IA escolheu. Devolve (se abriu, o que dizer)"""
     try:
         if acao == "abrir_app":
-            parametro = corrigir_nome_app(parametro)
-        if acao == "abrir_app" and not abrir_app(parametro):
-            falha = avisar_nao_encontrado(parametro or "o aplicativo")
-        elif acao == "abrir_site" and not _abrir_site(parametro):
-            falha = "Não consegui abrir esse site."
+            nome = corrigir_nome_app(nome)
+            aberto = bool(nome) and abrir_app(nome)
+            return bool(aberto), f"Abrindo {nome}." if aberto else avisar_nao_encontrado(nome or "o aplicativo")
+        aberto = bool(_abrir_site(nome))
+        return aberto, "Abrindo o site." if aberto else "Não consegui abrir esse site."
     except Exception as e:
-        print(f"Erro ao executar ação: {e}")
-        falha = "Não consegui abrir. Veja o detalhe no log."
+        print(f"Erro ao abrir: {e}")
+        return False, "Não consegui abrir. Veja o detalhe no log."
 
-    if falha:
-        # A IA também precisa saber que não deu certo
-        corrigir_ultima_resposta(resposta, falha)
-        resposta = resultado["resposta"] = falha
-    if resposta:
-        falar(resposta)
 
+def executar(resultado):
+    """Fala o resultado, que já aconteceu. Devolve False quando é para encerrar"""
+    if resultado.get("resposta"):
+        falar(resultado["resposta"])
     # A despedida é falada em main(), que é quem fecha o programa
-    return acao != "encerrar"
+    return resultado.get("acao") != "encerrar"
