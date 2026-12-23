@@ -20,14 +20,11 @@ ShowWindow = user32.ShowWindow
 SetForegroundWindow = user32.SetForegroundWindow
 GetForegroundWindow = user32.GetForegroundWindow
 PostMessage = user32.PostMessageW
-FindWindow = user32.FindWindowW
 
 # Constantes ShowWindow
-SW_HIDE = 0
 SW_MINIMIZE = 6
 SW_MAXIMIZE = 3
 SW_RESTORE = 9
-SW_SHOW = 5
 
 # WM_CLOSE para fechar janela
 WM_CLOSE = 0x0010
@@ -317,17 +314,8 @@ def listar_apps_abertos() -> tuple:
 
 
 # ------------------------------------------------------------------
-# Atalhos de teclado do Windows
+# Telas do Windows
 # ------------------------------------------------------------------
-
-def _hotkey(*keys) -> tuple:
-    try:
-        import pyautogui
-        pyautogui.hotkey(*keys)
-        return True, None
-    except Exception as e:
-        return False, str(e)
-
 
 def abrir_configuracoes() -> tuple:
     subprocess.Popen("start ms-settings:", shell=True)
@@ -337,10 +325,6 @@ def abrir_configuracoes() -> tuple:
 def abrir_gerenciador_tarefas() -> tuple:
     subprocess.Popen("taskmgr", shell=True)
     return True, "Abrindo gerenciador de tarefas"
-
-
-def travar_orientacao_tela() -> tuple:
-    return True, "Use as configurações do Windows para travar a orientação da tela"
 
 
 # ------------------------------------------------------------------

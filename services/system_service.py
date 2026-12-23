@@ -3,11 +3,8 @@ System Service - Controle completo do sistema Windows
 Volume, brilho, desligar, reiniciar, screenshot, processos, bateria, hora
 """
 
-import os
-import time
 import psutil
 import subprocess
-import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -201,16 +198,6 @@ def tirar_screenshot(nome: str = None) -> tuple:
 # Energia — desligar, reiniciar, suspender, hibernar
 # ------------------------------------------------------------------
 
-def _confirmar_e_executar(comando_powershell: str, delay: int = 5):
-    """Executa comando de energia após delay (dá tempo de cancelar)"""
-    def _executar():
-        time.sleep(delay)
-        subprocess.run(["powershell", "-Command", comando_powershell], check=False)
-
-    t = threading.Thread(target=_executar, daemon=True)
-    t.start()
-
-
 def desligar_pc(delay: int = 5) -> tuple:
     """Desliga o computador após X segundos"""
     try:
@@ -329,36 +316,6 @@ def obter_hora_data() -> tuple:
 
 
 # ------------------------------------------------------------------
-# Processos
-# ------------------------------------------------------------------
-
-def obter_processos_em_uso() -> list:
-    """Retorna lista de processos rodando"""
-    try:
-        return [p.info['name'] for p in psutil.process_iter(['name'])]
-    except Exception:
-        return []
-
-
-def encerrar_processo(nome: str) -> tuple:
-    """Encerra um processo pelo nome"""
-    encerrados = 0
-    try:
-        for proc in psutil.process_iter(['pid', 'name']):
-            try:
-                if proc.info['name'].lower() == nome.lower():
-                    proc.terminate()
-                    encerrados += 1
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                pass
-        if encerrados:
-            return True, f"{encerrados} processo(s) '{nome}' encerrado(s)."
-        return False, f"Nenhum processo '{nome}' encontrado."
-    except Exception as e:
-        return False, f"Erro ao encerrar processo: {e}"
-
-
-# ------------------------------------------------------------------
 # Interface unificada para o brain.py
 # ------------------------------------------------------------------
 
@@ -372,7 +329,6 @@ def controlar_sistema(acao: str, parametro=None) -> dict:
         screenshot
         desligar, reiniciar, cancelar_desligamento, suspender, bloquear
         info_sistema, hora_data
-        encerrar_processo
     """
     mapa = {
         "volume_obter":          lambda: obter_volume(),
@@ -392,7 +348,6 @@ def controlar_sistema(acao: str, parametro=None) -> dict:
         "bloquear":              lambda: bloquear_pc(),
         "info_sistema":          lambda: relatar_sistema(),
         "hora_data":             lambda: obter_hora_data(),
-        "encerrar_processo":     lambda: encerrar_processo(parametro) if parametro else (False, "Informe o nome do processo"),
     }
 
     if acao not in mapa:

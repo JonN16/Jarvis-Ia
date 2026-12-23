@@ -24,5 +24,5 @@ AMBIENT_NOISE_DURATION = 0.5
 
 # Carrega mapeamento de apps automaticamente via scanner
 # Na primeira vez escaneia o PC e salva cache; depois usa o cache
-from app_scanner import get_apps
+from services.app_scanner import get_apps
 APPS = get_apps()

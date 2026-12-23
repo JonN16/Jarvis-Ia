@@ -124,26 +124,3 @@ def reset_microphone():
     global microphone
     microphone = None
     print("[Listener] Microfone resetado")
-
-
-# Função de teste
-def test_microphone():
-    """Testa o microfone e o reconhecimento"""
-    print("=" * 50)
-    print("  Teste de Microfone")
-    print("=" * 50)
-    print("\nDiga algo (ou pressione Ctrl+C para sair):")
-    
-    while True:
-        try:
-            texto = ouvir()
-            if texto:
-                print(f"✅ Reconhecido: '{texto}'")
-            else:
-                print("❌ Nenhum texto reconhecido")
-        except KeyboardInterrupt:
-            print("\n\nTeste encerrado.")
-            break
-        except Exception as e:
-            print(f"Erro: {e}")
-            break

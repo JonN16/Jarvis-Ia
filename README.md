@@ -53,10 +53,11 @@ core/
   wake_word.py     Local wake word detection
 services/          Spotify, WhatsApp, Gemini, Obsidian, weather, news and Windows
 ui/                Animated window
+docs/              Guides, in Portuguese
 tests/             Automated tests
 ```
 
-[ARCHITECTURE.md](ARCHITECTURE.md) has more detail, in Portuguese.
+[docs/ARQUITETURA.md](docs/ARQUITETURA.md) has more detail, in Portuguese.
 
 ## Getting started
 
@@ -71,7 +72,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-For open conversation, create a free key at [Google AI Studio](https://aistudio.google.com/apikey) and save it in the `GEMINI_API_KEY` environment variable. Without it, the built-in commands still work. Spotify needs a Premium account and a one-time setup, described in [SPOTIFY_SETUP.md](SPOTIFY_SETUP.md) (in Portuguese).
+For open conversation, create a free key at [Google AI Studio](https://aistudio.google.com/apikey) and save it in the `GEMINI_API_KEY` environment variable. Without it, the built-in commands still work. Spotify needs a Premium account and a one-time setup, described in [docs/SPOTIFY.md](docs/SPOTIFY.md) (in Portuguese).
 
 ## Tests
 
@@ -87,7 +88,7 @@ Windows, the microphone and every online service are simulated, so the tests run
 - The wake word is detected on the computer. Audio leaves it only after activation, when Google transcribes the command.
 - Questions that are not built-in commands go to Gemini with the recent conversation. On the free tier, Google may use that text to improve its products.
 - WhatsApp messages and Obsidian notes are not sent to Gemini unless `ENVIAR_DADOS_PESSOAIS` is turned on in `config.py`.
-- For JúpiterWeb, you type the password on the university's own page. Jarvis never reads or stores it, and grades stay on the computer. Setup is in [JUPITER_SETUP.md](JUPITER_SETUP.md) (in Portuguese).
+- For JúpiterWeb, you type the password on the university's own page. Jarvis never reads or stores it, and grades stay on the computer. Setup is in [docs/JUPITER.md](docs/JUPITER.md) (in Portuguese).
 - Weather requests send only the city to Open-Meteo.
 - Web lookups send only the search text, written by Gemini, to Tavily, or to Wikipedia if Tavily is unavailable. Exchange rates come from the Central Bank of Brazil, which receives only the currency code. No account is needed; an optional free `TAVILY_API_KEY` raises the limit.
 

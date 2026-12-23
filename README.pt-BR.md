@@ -1,94 +1,32 @@
-# Jarvis Professional AI Assistant
+# Jarvis
+
+Assistente de voz para Windows que entende português. Diga "hey jarvis" e peça para tocar música, mandar mensagem no WhatsApp, marcar um lembrete, controlar o PC ou só conversar.
 
 [English version](README.md)
 
-Um assistente de voz profissional baseado em Python que conversa usando o Gemini, do Google.
+![A janela do Jarvis esperando, ouvindo, processando e parada](docs/window.png)
 
-## 🎯 Características
+## O que ele faz
 
-- ✅ Voz neural que roda no computador e pode ser interrompida
-- ✅ Conversa com o Gemini, no uso gratuito da API
-- ✅ Reconhecimento de voz em português
-- ✅ Estrutura modular e profissional
-- ✅ Comandos rápidos (sem IA)
-- ✅ Sistema de memória
-- ✅ Ativação por voz com "hey jarvis", detectada no próprio computador
-- ✅ Janela com status e último comando (CustomTkinter)
-- ✅ Controle de Windows
-- ✅ Automação de aplicativos
-- ✅ Integração com Spotify Premium, sem abrir a tela ([como conectar](SPOTIFY_SETUP.md))
-- ✅ Envio de mensagens pelo WhatsApp Desktop
-- ✅ Memória e notas no Obsidian
-- ✅ Aulas e notas do JúpiterWeb da USP, sem guardar a senha ([como conectar](JUPITER_SETUP.md))
-- ✅ Lembretes, alarmes e timers
-- ✅ Previsão do tempo, notícias e resumo do dia, sem conta nem chave
+- Toca e controla o Spotify Premium sem abrir a tela ([como conectar](docs/SPOTIFY.md))
+- Manda mensagens pelo WhatsApp Desktop
+- Marca lembretes, alarmes e timers
+- Conta a previsão do tempo, as notícias e um resumo do dia
+- Lê suas aulas no JúpiterWeb da USP, sem guardar a senha ([como conectar](docs/JUPITER.md))
+- Abre programas e controla janelas, volume, brilho e energia
+- Guarda notas e informações no Obsidian
+- Conversa e pesquisa na internet com o Gemini, no uso gratuito
 
-## 📁 Estrutura do Projeto
+## Como abrir
 
-```
-Jarvis-Ia/
-├── main.py                 # Entrada principal
-├── config.py              # Configurações
-├── requirements.txt       # Dependências
-├── app_scanner.py        # Scanner de aplicativos instalados
-│
-├── core/
-│   ├── brain.py          # Ordem em que os comandos rápidos são tentados
-│   ├── rapidos/          # Comandos rápidos, um módulo por assunto
-│   ├── voice.py          # Síntese de voz
-│   ├── listener.py       # Reconhecimento de voz
-│   ├── wake_word.py      # Detecção de "hey jarvis"
-│   ├── ativacao.py       # Ativação por voz, F9 e botões
-│   ├── memory.py         # Sistema de memória
-│   └── actions.py        # Execução de ações
-│
-├── services/
-│   ├── gemini_service.py # Integração com o Gemini
-│   ├── busca_service.py  # Pesquisa na internet (Tavily e Wikipédia)
-│   ├── app_finder.py     # Localização de aplicativos
-│   ├── spotify_service.py # Integração com Spotify
-│   ├── whatsapp_service.py # Envio pelo WhatsApp Desktop
-│   ├── whatsapp_janela.py  # Leitura e teclado na janela do WhatsApp
-│   ├── obsidian_service.py # Memória e notas no Obsidian
-│   ├── jupiter_service.py # Aulas e notas do JúpiterWeb
-│   ├── windows_service.py # Controle de janelas e processos
-│   ├── lembretes_service.py # Lembretes, alarmes e timers
-│   ├── tempo_service.py  # Previsão do tempo (Open-Meteo)
-│   ├── noticias_service.py # Manchetes do G1
-│   └── system_service.py # Controle do sistema
-│
-├── ui/
-│   ├── interface.py      # Interface gráfica
-│   └── orbe.py           # Desenho animado do estado
-│
-└── tests/                # Testes automatizados
-```
+Na primeira vez, siga o [guia de instalação](docs/INSTALAR.md). Depois, na pasta do projeto:
 
-## 🚀 Como Usar
-
-### 1. Ativar Ambiente Virtual
-
-```bash
+```powershell
 venv\Scripts\activate
-```
-
-### 2. Instalar Dependências
-
-```bash
-pip install -r requirements.txt
-```
-
-### 3. Configurar a Chave do Gemini
-
-Crie uma chave gratuita em https://aistudio.google.com/apikey e salve na variável de ambiente `GEMINI_API_KEY`. O passo a passo está em [INSTALAR.md](INSTALAR.md). Sem a chave, só os comandos rápidos funcionam.
-
-### 4. Executar o Jarvis
-
-```bash
 python main.py
 ```
 
-## 🎤 Como Usar o Jarvis
+## Como usar
 
 1. Diga "**hey jarvis**", com pronúncia em inglês, ou aperte **F9** ou o botão **Iniciar**.
 2. Espere ele responder "Diga seu comando".
@@ -110,7 +48,7 @@ Se o Jarvis estiver falando, o botão **Parar** só o cala. Senão, ele fecha o 
 
 Os avisos só tocam com o Jarvis aberto e o computador ligado. Se a hora passar com ele fechado, ele avisa quando abrir.
 
-### Privacidade
+## Privacidade
 
 Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no próprio computador, sem enviar nem gravar áudio. Depois da ativação, a fala do comando é enviada ao Google para ser transcrita.
 
@@ -124,112 +62,20 @@ Os lembretes ficam em `lembretes.json`, no seu computador. Para a previsão do t
 
 As notas do Obsidian e os comandos rápidos, como mensagens de WhatsApp, não vão para o Gemini, a menos que você mude `ENVIAR_DADOS_PESSOAIS` para `True` em `config.py`.
 
-## ⚙️ Configurações
+## Personalizar
 
-Edite `config.py` para personalizar:
+A voz, a sensibilidade do "hey jarvis" e o modelo do Gemini ficam em [config.py](config.py), com uma explicação ao lado de cada um.
 
-```python
-WAKE_WORD = "hey jarvis"    # Frase de ativação (modelo do openWakeWord)
-WAKE_WORD_SENSIBILIDADE = 0.5  # Menor = ativa com mais facilidade
-VOZ = "faber"               # Voz; as opções estão em config.py
-VOICE_RATE = 190            # Velocidade da voz do Windows
-MODEL_NAME = "gemini-3.5-flash-lite"  # Modelo do Gemini
-ENVIAR_DADOS_PESSOAIS = False  # Envia notas e comandos rápidos ao Gemini
-LANGUAGE = "pt-BR"          # Idioma
-```
+## Para quem quer mexer no código
 
-## 📦 Dependências Principais
+- [Arquitetura](docs/ARQUITETURA.md): como funciona por dentro e como criar um comando
+- [Próximos passos](docs/ROADMAP.md)
 
-- **speech_recognition** - Reconhecimento de voz
-- **Piper** - Voz que roda no computador
-- **edge-tts** - Vozes da Microsoft pela internet (opcional)
-- **miniaudio** - Toca o áudio da voz
-- **google-genai** - API do Gemini
-- **customtkinter** - Interface gráfica
-- **pillow** - Desenho animado da janela
-- **openwakeword** - Detecção de "hey jarvis" (os modelos prontos só permitem uso não comercial)
-- **psutil** - Informações do sistema
-- **keyboard** - Controle de teclado
-- **pyautogui** - Controle de mouse
-- **spotipy** - Integração com a API do Spotify
-- **python-dotenv** - Variáveis de ambiente (.env)
-- **playwright** - Abre o JúpiterWeb no Edge ou no Chrome já instalado
-- **pyperclip** - Área de transferência (usado pelo WhatsApp)
-- **uiautomation** - Lê a janela do WhatsApp para conferir a conversa antes de enviar
-
-## 🧪 Testes
-
-Rodam em qualquer sistema, com o Windows e os serviços simulados:
+Os testes rodam em qualquer sistema, com o Windows e os serviços simulados:
 
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-## 🔄 Fluxo de Funcionamento
-
-```
-1. Esperar "hey jarvis", F9 ou o botão Iniciar
-2. Ouvir comando do usuário
-3. Tentar processar como comando rápido (sem IA)
-4. Se não for comando rápido, consultar o Gemini
-5. Executar ação retornada pela IA
-6. Repitir
-```
-
-## 📚 Próximos Passos
-
-### Melhorias Rápidas
-- [ ] Adicionar mais comandos rápidos
-- [x] Integrar Spotify Web API
-- [ ] Controle de volume avançado
-- [x] Lembretes e alarmes
-
-### Melhorias Avançadas
-- [x] Ativação por voz ("hey jarvis")
-- [ ] Whisper offline (detecção de som)
-- [ ] RAG (Retrieval Augmented Generation)
-- [ ] Banco de dados para memória
-- [ ] Interface 3D futurista
-- [ ] Integração com assistentes (Home Assistant)
-
-## 🐛 Troubleshooting
-
-### O Jarvis diz que só os comandos rápidos funcionam
-- Ele fala o motivo logo em seguida: chave, limite de uso ou internet
-- Confira a variável `GEMINI_API_KEY` e abra o terminal de novo depois de mudá-la
-- Veja o limite de uso em https://aistudio.google.com/rate-limit
-
-### Erro: "Não entendi o que você disse"
-- Verifique o microfone
-- Tente falar mais alto e claro
-- Certifique-se de que nenhum ruído está interferindo
-
-### "hey jarvis" não ativa, ou ativa sozinho
-- Na primeira execução é preciso internet para baixar o modelo (cerca de 9 MB)
-- Pronuncie como em inglês, ou diminua `WAKE_WORD_SENSIBILIDADE` em `config.py` (por exemplo, 0.3)
-- Se ele ativar sozinho, aumente o valor (por exemplo, 0.7)
-- O F9 continua funcionando mesmo sem a ativação por voz
-
-### Erro: Imports não encontrados
-- Reative o ambiente virtual
-- Execute `pip install -r requirements.txt` novamente
-
-## 📝 Notas de Desenvolvimento
-
-Este projeto é um ótimo exemplo de:
-- Arquitetura de software modular
-- Integração com IA
-- Automação do Windows
-- Processamento de voz
-- Design de sistemas
-
-**Perfeito para portfólio e diferencial em entrevistas!**
-
-## 📄 Licença
-
-Projeto pessoal - Livre para usar e modificar.
-
----
-
-**Desenvolvido com ❤️ usando Python, Gemini e CustomTkinter**
+Os modelos prontos do openWakeWord, que detectam "hey jarvis", só permitem uso não comercial.
