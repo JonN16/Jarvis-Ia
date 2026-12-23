@@ -93,7 +93,7 @@ Enquanto espera, o Jarvis mantém o microfone aberto e procura "hey jarvis" no p
 
 Quando a fala não é um comando rápido, o texto vai para o Gemini, do Google, junto com as últimas perguntas e respostas da conversa. No uso gratuito, o Google usa esse conteúdo para melhorar os produtos dele, e revisores humanos podem ler. Não diga senhas nem dados pessoais nessas conversas.
 
-O Jarvis lembra do último comando enquanto está aberto. Diga "você não fez o último comando que eu pedi" ou "tenta de novo" para ele refazer, ou "qual foi o último comando" para ouvir o que você pediu e o que ele respondeu. Antes de repetir uma mensagem de WhatsApp, fechar um programa ou desligar o computador, ele pergunta. Essa memória não vai para o Gemini.
+O Jarvis lembra dos últimos comandos enquanto está aberto. Diga "você não fez o último comando que eu pedi" ou "tenta de novo" para ele refazer, ou "qual foi o último comando" para ouvir o que você pediu e o que ele respondeu. "Volta para a música que eu pedi" toca de novo a última que você pediu pelo nome, e "não foi essa música que eu pedi" tenta a anterior. Se você disser que algo saiu errado, ele não repete: conta o que entendeu e pede para você dizer de outro jeito. Antes de repetir uma mensagem de WhatsApp, fechar um programa ou desligar o computador, ele pergunta. Essa memória não vai para o Gemini.
 
 As notas do Obsidian e os comandos rápidos, como mensagens de WhatsApp, não vão para o Gemini, a menos que você mude `ENVIAR_DADOS_PESSOAIS` para `True` em `config.py`.
 

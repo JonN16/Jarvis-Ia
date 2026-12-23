@@ -48,6 +48,26 @@ class TesteInterpretar(unittest.TestCase):
             "você fez o último comando que eu pedi", "deu certo", "o último comando deu certo",
         ])
 
+    def test_musica_pedida(self):
+        self._conferir("musica_pedida", [
+            "volta para música que eu pedi", "volta pra música que eu pedi antes",
+            "coloca a música que eu pedi a um tempo atrás", "coloca a música que eu pedi há um tempo atrás",
+            "toca aquela música que eu pedi", "toca de novo a música que eu pedi",
+            "quero ouvir a última música que eu pedi no spotify", "coloca aquela que eu te pedi antes",
+            "volta a tocar a música que eu pedi", "a música que eu pedi",
+        ])
+        self._conferir("musicas_pedidas", ["quais músicas eu pedi", "qual foi a última música que eu pedi"])
+        self._conferir("ultimos_comandos", ["quais foram os últimos comandos", "o que eu já pedi"])
+
+    def test_saiu_errado(self):
+        self._conferir("musica_errada", [
+            "não foi essa música que eu pedi para você colocar um tempo atrás",
+            "não foi essa música que eu pedi", "não é essa música", "não era essa",
+            "essa não é a música que eu pedi", "você tocou a música errada", "música errada",
+        ])
+        self._conferir("pedido_errado", [
+            "não foi isso que eu pedi", "não era isso", "não foi o que eu pedi", "você fez errado"])
+
     def test_queixa_ambigua(self):
         self._conferir("nao_deu_certo", ["não funcionou", "não deu certo", "ele não abriu"])
 
@@ -56,6 +76,8 @@ class TesteInterpretar(unittest.TestCase):
             "abrir o chrome de novo", "não faz sentido", "repete o que você disse",
             "você não fez o bolo", "qual foi o último filme do batman", "faz um print",
             "lembra que eu pedi pizza", "o que você sabe sobre mim", "toca outra vez do pixinguinha",
+            "coloca a música vou caçar mais de um milhão de vagalumes", "tocar errada", "próxima música",
+            "voltar música", "colocar música no spotify", "não é justo", "que música é essa",
             "manda mensagem pra ana dizendo tenta de novo", "encerrar", "próxima música",
         ])
 
@@ -111,6 +133,55 @@ class TesteRefazer(unittest.TestCase):
         buscar.side_effect = [{"mensagem": "Não consegui falar com o Spotify"}, {"mensagem": "Tocando Legião Urbana"}]
         self.assertEqual(self._dizer("tocar legião urbana", "não tocou")[-1], "Tocando Legião Urbana")
         self.assertEqual([c.args for c in buscar.call_args_list], [("legião urbana",)] * 2)
+
+    def _spotify(self):
+        buscar = self.mocks["services.spotify_service"].buscar_musica
+        buscar.side_effect = lambda nome: {"mensagem": f"Tocando {nome}"}
+        return lambda: [c.args[0] for c in buscar.call_args_list]
+
+    def test_volta_para_a_musica_pedida(self):
+        """As falas do teste real de 23/12/2026"""
+        pedidas = self._spotify()
+        self._dizer("tocar exagerado", "coloca a música vagalumes", "próxima música")
+        self.assertEqual(self._dizer("volta para música que eu pedi")[-1], "Tocando vagalumes")
+        self._dizer("próxima música", "coloca a música que eu pedi a um tempo atrás")
+        self.assertEqual(pedidas(), ["exagerado", "vagalumes", "vagalumes", "vagalumes"])
+        self._dizer("não foi essa música que eu pedi para você colocar um tempo atrás")
+        self.assertEqual(pedidas()[4:], ["exagerado"])
+        self.assertIn("Diga o nome dela", self._dizer("não foi essa música que eu pedi")[0])
+        self.assertEqual(len(pedidas()), 5)
+        self.assertIn("exagerado; vagalumes", self._dizer("quais músicas eu pedi")[0])
+        self.pensar.assert_not_called()
+        self.gemini.adicionar_ao_historico.assert_not_called()
+
+    def test_ia_entende_a_volta_dita_de_outro_jeito(self):
+        pedidas = self._spotify()
+        self.pensar.return_value = self._ia("musica_pedida")
+        self._dizer("coloca a música vagalumes", "próxima música", "bota aquela lá do começo")
+        self.assertEqual(pedidas(), ["vagalumes"] * 2)
+        self.pensar.assert_called_once_with("bota aquela lá do começo", None)
+
+    def test_sem_musica_para_voltar(self):
+        pedidas = self._spotify()
+        self.assertIn("Diga o nome dela", self._dizer("volta para a música que eu pedi")[0])
+        self.assertEqual(pedidas(), [])
+
+    def test_pedido_errado_nao_se_repete(self):
+        pedidas = self._spotify()
+        fala, = self._dizer("coloca a música vagalumes", "não foi essa música que eu pedi")
+        self.assertIn("junto com o do artista", fala)
+        self.assertEqual(pedidas(), ["vagalumes"])
+        fala, = self._dizer("abrir discord", "não foi isso que eu pedi")
+        self.assertIn("Você pediu: abrir discord", fala)
+        self.abrir_app.assert_called_once()
+
+    def test_nao_era_isso_numa_conversa_vai_para_a_ia(self):
+        self.pensar.return_value = self._ia("falar", "Entendi, vamos de novo.")
+        self.assertEqual(self._dizer("me conta uma história", "não era isso"), ["Entendi, vamos de novo."])
+
+    def test_lista_os_ultimos_pedidos(self):
+        fala, = self._dizer("abrir discord", "próxima música", "quais foram os últimos comandos")
+        self.assertIn("próxima música; abrir discord", fala)
 
     def test_reclamar_varias_vezes_continua_no_comando_original(self):
         self._dizer("abrir discord", RECLAMACAO, "tenta de novo")

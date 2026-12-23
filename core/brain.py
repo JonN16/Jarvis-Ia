@@ -576,8 +576,8 @@ def processar_comando(comando):
     if eh_comando_encerrar(comando):
         return {"acao": "encerrar", "parametro": "", "resposta": ""}
 
-    # ── 0. ÚLTIMO COMANDO — "você não fez o último comando que eu pedi".
-    #    Quem guarda o comando e refaz é main.py
+    # ── 0. PEDIDOS ANTERIORES — "você não fez o último comando que eu pedi",
+    #    "volta para a música que eu pedi". Quem guarda os pedidos é main.py
     intencao = interpretar(comando)
     if intencao:
         return {"acao": intencao, "parametro": "", "resposta": ""}
@@ -740,7 +740,8 @@ def processar_comando(comando):
             musica = extrair_musica(comando)
             # Sem dizer qual música, continua a última que estava no Spotify
             resultado = buscar_musica(musica) if musica else controlar_spotify("play")
-            return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"]}
+            # "musica" permite voltar a ela depois ("volta para a música que eu pedi")
+            return {"acao": "falar", "parametro": "", "resposta": resultado["mensagem"], "musica": musica}
         return _abrir_e_avisar("spotify", "Spotify")
 
     # ── 7. PESQUISA / SITES ──────────────────────────────────────────

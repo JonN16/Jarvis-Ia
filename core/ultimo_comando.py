@@ -1,5 +1,5 @@
 """
-Memória do último comando: o que foi pedido, o que o Jarvis respondeu e como
+Memória dos últimos comandos: o que foi pedido, o que o Jarvis respondeu e como
 refazer. Fica só na memória do programa e não é enviada ao Gemini.
 """
 
@@ -15,6 +15,10 @@ class Registro:
     # (contato, mensagem) quando o comando mandou uma mensagem no WhatsApp
     envio: tuple[str, str] | None = None
     pela_ia: bool = False
+    # Nome da música, quando o pedido foi para tocar uma
+    musica: str | None = None
+    # True quando ele voltou a uma música pedida antes ("a música que eu pedi")
+    retomada: bool = False
 
 
 # ------------------------------------------------------------------
@@ -23,7 +27,10 @@ class Registro:
 # ------------------------------------------------------------------
 _COISA = r"(?:comando|pedido|coisa|ação|ordem|tarefa)"
 _PEDI = r"(?:eu )?(?:te |lhe )?(?:pedi|mandei|falei|disse|dei)"
-_QUANDO = r"(?: (?:por último|antes|agora|agora há pouco|agora pouco|há pouco))?"
+_QUANDO = (
+    r"(?: (?:por último|antes|agora|agora há pouco|agora pouco|há pouco|mais cedo"
+    r"|(?:(?:há|a|faz) )?(?:um|algum) tempo(?: atrás)?|(?:há )?um tempinho(?: atrás)?))?"
+)
 _ULTIMO = (
     rf"(?:(?:o|a|esse|essa|meu|minha) )?(?:(?:último|última|mesmo|mesma) {_COISA}"
     rf"|{_COISA} (?:anterior|passado|passada)|{_COISA} que {_PEDI})(?: que {_PEDI})?{_QUANDO}"
@@ -64,21 +71,64 @@ _RE_PERGUNTA = re.compile(
     rf"|(?:{_ULTIMO} |isso )?(?:deu certo|funcionou)(?: {_ULTIMO})?"
 )
 
+_RE_LISTA = re.compile(
+    rf"(?:quais|que) (?:foram |são )?(?:(?:os|meus) )?(?:últimos )?(?:comandos|pedidos)(?: (?:que )?{_PEDI})?{_QUANDO}"
+    rf"|(?:o )?que (?:eu )?já {_PEDI}"
+)
+
+# ------------------------------------------------------------------
+# Músicas pedidas antes, citadas sem o nome
+# ------------------------------------------------------------------
+_TOCAR = (r"(?:tocar|toca|toque|colocar|coloca|coloque|botar|bota|bote|pôr|põe|ponha|ouvir|escutar"
+          r"|(?:voltar|volta|volte|retornar|retorna)(?: (?:a tocar|para|pra|à|a|na|no))?)")
+_PEDI_TOCAR = (rf"{_PEDI}(?: (?:para|pra)(?: você)? (?:tocar|colocar|botar|pôr))?"
+               rf"(?: (?:no|do) spotify)?{_QUANDO}")
+_MUSICA_PEDIDA = (rf"(?:(?:a|à|aquela|essa|minha) )?(?:última )?(?:(?:música|musica|canção)(?: anterior)?|aquela|a)"
+                  rf" que {_PEDI_TOCAR}")
+_NO_SPOTIFY = r"(?: (?:no|do) spotify)?"
+
+_RE_MUSICA_PEDIDA = re.compile(
+    rf"{_PODE}(?:(?:eu )?(?:quero|queria) )?(?:{_TOCAR}|{_REFAZER})?(?: de novo)? ?{_MUSICA_PEDIDA}{_NO_SPOTIFY}(?: {_DE_NOVO})?")
+_RE_LISTA_MUSICAS = re.compile(
+    rf"(?:quais|que) (?:foram |são )?(?:as )?(?:últimas )?músicas (?:que )?{_PEDI_TOCAR}"
+    rf"|qual (?:foi |era |é )?(?:a )?(?:última )?música (?:que )?{_PEDI_TOCAR}")
+
+# Saiu errado: repetir a mesma coisa daria no mesmo erro
+_RE_MUSICA_ERRADA = re.compile(
+    rf"(?:não|nao) (?:foi|era|é) (?:(?:essa|esta|a) (?:música|musica|canção)|essa|esta)(?: (?:aí|não))?(?: que {_PEDI_TOCAR})?"
+    rf"|(?:essa|esta)(?: (?:música|musica))? (?:não|nao) (?:foi|era|é) (?:{_MUSICA_PEDIDA}|a música certa|a certa)"
+    rf"|(?:{_VOCE}?(?:tocou|colocou|botou) )?(?:(?:a|essa) )?(?:música|musica)(?: (?:está|tá))? errada"
+)
+_RE_PEDIDO_ERRADO = re.compile(
+    rf"(?:não|nao) (?:foi|era|é) (?:(?:isso|esse|o)(?: {_COISA})?)(?: (?:aí|não))?(?: que {_PEDI}{_QUANDO})?"
+    rf"|{_VOCE}?(?:(?:fez|entendeu|abriu) )(?:tudo )?errado"
+    rf"|(?:isso )?(?:está|tá) errado"
+)
+
+_INTENCOES = [
+    (_RE_REFAZER, "refazer"),
+    (_RE_LISTA_MUSICAS, "musicas_pedidas"),
+    (_RE_LISTA, "ultimos_comandos"),
+    (_RE_PERGUNTA, "ultimo_comando"),
+    (_RE_MUSICA_ERRADA, "musica_errada"),
+    (_RE_PEDIDO_ERRADO, "pedido_errado"),
+    (_RE_MUSICA_PEDIDA, "musica_pedida"),
+    (_RE_NAO_DEU_CERTO, "nao_deu_certo"),
+]
+# Falam de pedidos anteriores em vez de serem um pedido novo
+SOBRE_ANTERIORES = tuple(nome for _, nome in _INTENCOES if nome != "nao_deu_certo")
+# Também aparecem numa conversa com a IA; se ela respondeu o pedido anterior, vão para ela
+DEPENDEM_DO_ANTERIOR = ("musica_errada", "pedido_errado", "nao_deu_certo")
+
 
 def interpretar(fala: str) -> str | None:
     """
-    "refazer", "ultimo_comando" (só contar qual foi), "nao_deu_certo" (só é
-    sobre o último comando se ele não passou pela IA) ou None.
+    Diz se a fala inteira é sobre um pedido anterior, e o que ela quer:
+    um dos nomes de _INTENCOES, ou None se for um pedido novo.
     """
     texto = " ".join(re.sub(r"[^\w\s]", " ", fala.lower()).split())
     texto = _RE_ENFEITE_FIM.sub("", _RE_ENFEITE_INICIO.sub("", texto, count=1))
-    if _RE_REFAZER.fullmatch(texto):
-        return "refazer"
-    if _RE_PERGUNTA.fullmatch(texto):
-        return "ultimo_comando"
-    if _RE_NAO_DEU_CERTO.fullmatch(texto):
-        return "nao_deu_certo"
-    return None
+    return next((nome for padrao, nome in _INTENCOES if padrao.fullmatch(texto)), None)
 
 
 # ------------------------------------------------------------------
@@ -108,3 +158,28 @@ def descrever(registro: Registro | None) -> str:
     if registro.resposta is None:
         return f"Você pediu: {registro.comando}. Deu um erro no meio e eu não terminei."
     return f"Você pediu: {registro.comando}. E eu respondi: {registro.resposta.rstrip('.')}."
+
+
+def listar(registros, so_musicas=False) -> str:
+    """Conta os últimos pedidos, do mais recente para o mais antigo"""
+    pedidos = [r.musica if so_musicas else r.comando for r in reversed(registros)
+               if r.musica or not so_musicas]
+    pedidos = list(dict.fromkeys(pedidos))[:5]
+    if not pedidos:
+        return "Você ainda não pediu nada disso desde que fui ligado."
+    if so_musicas:
+        return f"As músicas que você pediu, da mais recente para a mais antiga: {'; '.join(pedidos)}."
+    return f"Seus últimos pedidos, do mais recente para o mais antigo: {'; '.join(pedidos)}."
+
+
+def achar_musica(registros) -> Registro | None:
+    """
+    Pedido de música mais recente. Se as últimas ações já foram tentativas de
+    voltar a uma música, pula as que foram tentadas.
+    """
+    tentadas = set()
+    for r in reversed(registros):
+        if not r.retomada:
+            break
+        tentadas.add(r.musica)
+    return next((r for r in reversed(registros) if r.musica and r.musica not in tentadas), None)

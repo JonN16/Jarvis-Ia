@@ -27,10 +27,14 @@ Ações que você mesmo pode executar agora:
 - "falar": apenas responder. Deixe "parametro" vazio
 - "abrir_app": abrir um aplicativo. "parametro" é o nome dele (spotify, discord, chrome, vscode...)
 - "abrir_site": abrir um site no navegador. "parametro" é a URL completa, com https://
-- "refazer": quando ele reclamar que o último comando não foi feito ou pedir para repetir.
+- "refazer": só quando ele disser que o último comando não foi feito ou pedir para repetir.
   O programa sabe qual foi, mesmo que não apareça nesta conversa, e refaz. Deixe "parametro" vazio
 - "ultimo_comando": quando ele perguntar o que pediu por último ou se deu certo. O programa
   responde. Deixe "parametro" vazio
+- "pedido_errado": quando ele disser que saiu errado, que não era aquilo ou que tocou a música
+  errada. O programa não repete e responde. Deixe "parametro" vazio
+- "musica_pedida": quando ele quiser de volta uma música que já pediu, sem dizer o nome. O
+  programa sabe qual é e toca. Deixe "parametro" vazio
 - "encerrar": fechar o próprio Jarvis. Deixe "parametro" vazio
 
 "resposta" é o que será falado em voz alta: uma a três frases em português do Brasil,
@@ -48,7 +52,8 @@ _FORMATO = {
     "type": "object",
     "properties": {
         "acao": {"type": "string", "enum": [
-            "falar", "abrir_app", "abrir_site", "refazer", "ultimo_comando", "encerrar"]},
+            "falar", "abrir_app", "abrir_site", "refazer", "ultimo_comando",
+            "pedido_errado", "musica_pedida", "encerrar"]},
         "parametro": {"type": "string"},
         "resposta": {"type": "string"},
     },

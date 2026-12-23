@@ -1,4 +1,5 @@
 import re
+from collections import deque
 import threading
 import signal
 import keyboard
@@ -8,7 +9,10 @@ from core.brain import (
     processar_comando, obter_contexto_obsidian, remover_texto_mensagem, responder_contato_whatsapp,
     enviar_whatsapp, extrair_contato_e_mensagem
 )
-from core.ultimo_comando import Registro, descrever, e_arriscado, eh_sim, interpretar
+from core.ultimo_comando import (
+    DEPENDEM_DO_ANTERIOR, SOBRE_ANTERIORES, Registro, achar_musica, descrever, e_arriscado,
+    eh_sim, interpretar, listar
+)
 from core.comandos import avisar_nao_encontrado, extrair_app
 from services.gemini_service import (
     pensar, verificar_gemini, adicionar_ao_historico, corrigir_ultima_resposta, limpar_historico
@@ -26,8 +30,8 @@ from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS
 # ------------------------------------------------------------------
 _estado_pendente: dict | None = None
 
-# Último pedido, para o Jarvis saber o que fez e refazer se o usuário reclamar
-_ultimo: Registro | None = None
+# Últimos pedidos, para o Jarvis saber o que fez, refazer e voltar a um deles
+_registros: deque[Registro] = deque(maxlen=50)
 
 # Sinalizado por ESC, pela janela ou pelo comando de voz "encerrar"; main() espera por ele
 _encerrar = threading.Event()
@@ -72,7 +76,7 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
 
     # Uma reclamação sobre o último comando não é um contato nem uma mensagem.
     # Numa mensagem, só quando cita o comando: "tenta de novo" pode ser o texto dela
-    if tipo != "refazer" and interpretar(comando) in ("refazer", "ultimo_comando") and (
+    if tipo != "refazer" and interpretar(comando) in SOBRE_ANTERIORES and (
             tipo == "whatsapp_contato" or "comando" in comando.lower()):
         _limpar_estado()
         return None
@@ -128,15 +132,17 @@ def _lembrar_comando(comando, resultado):
         adicionar_ao_historico("assistant", resultado.get("resposta", ""))
 
 
-# Ações que falam do último comando em vez de serem um comando novo
-_SOBRE_O_ULTIMO = ("refazer", "ultimo_comando")
+def _ultimo() -> Registro | None:
+    return _registros[-1] if _registros else None
 
 
 def _registrar(resultado):
     """Anota o que aconteceu com o último pedido"""
-    if _ultimo and not resultado.get("manter_registro"):
-        _ultimo.resposta = resultado.get("resposta", "")
-        _ultimo.envio = resultado.get("envio") or _ultimo.envio
+    ultimo = _ultimo()
+    if ultimo and not resultado.get("manter_registro"):
+        ultimo.resposta = resultado.get("resposta", "")
+        ultimo.envio = resultado.get("envio") or ultimo.envio
+        ultimo.musica = resultado.get("musica") or ultimo.musica
 
 
 def _aguardar_proxima_fala(comando, resultado):
@@ -153,25 +159,60 @@ def _aguardar_proxima_fala(comando, resultado):
     print(f"[Aguardando] Estado: {_estado_pendente}")
 
 
+def _so_falar(resposta):
+    """Resposta sobre um pedido anterior, que não muda o que foi anotado dele"""
+    return {"acao": "falar", "parametro": "", "resposta": resposta, "manter_registro": True}
+
+
+def _tratar_anteriores(acao):
+    """Responde a uma fala sobre pedidos anteriores"""
+    ultimo = _ultimo()
+    if acao == "ultimos_comandos":
+        return _so_falar(listar(_registros))
+    if acao == "musicas_pedidas":
+        return _so_falar(listar(_registros, so_musicas=True))
+    if acao == "musica_pedida":
+        return _voltar_a_musica()
+    if ultimo is None or acao == "ultimo_comando":
+        return _so_falar(descrever(ultimo))
+    if acao == "refazer":
+        return _refazer()
+
+    # Saiu errado: fazer a mesma coisa de novo daria no mesmo erro
+    if ultimo.retomada or (acao == "musica_errada" and not ultimo.musica):
+        return _voltar_a_musica()
+    dica = ("Diga o nome da música junto com o do artista." if ultimo.musica
+            else "Diga de novo com outras palavras.")
+    return _so_falar(f"Desculpe. {descrever(ultimo)} {dica}")
+
+
+def _voltar_a_musica():
+    """Toca de novo a última música pedida pelo nome, ou a anterior se já tentou essa"""
+    pedido = achar_musica(_registros)
+    if pedido is None:
+        return _so_falar("Não me lembro de outra música que você pediu. Diga o nome dela.")
+    _registros.append(Registro(pedido.comando, musica=pedido.musica, retomada=True))
+    return _refazer_agora()
+
+
 def _refazer():
     """Refaz o último pedido, ou pergunta antes se repetir puder causar estrago"""
-    if _ultimo is None:
-        return {"acao": "falar", "parametro": "", "resposta": descrever(None)}
-    if _ultimo.envio or all(extrair_contato_e_mensagem(_ultimo.comando)) or e_arriscado(_ultimo.comando):
-        return {"acao": "aguardar", "tipo": "refazer",
-                "resposta": f"{descrever(_ultimo)} Quer que eu faça de novo?",
-                # Esta pergunta não é o resultado do pedido
-                "manter_registro": True}
+    ultimo = _ultimo()
+    if ultimo.envio or all(extrair_contato_e_mensagem(ultimo.comando)) or e_arriscado(ultimo.comando):
+        # Esta pergunta não é o resultado do pedido
+        return {**_so_falar(f"{descrever(ultimo)} Quer que eu faça de novo?"),
+                "acao": "aguardar", "tipo": "refazer"}
     return _refazer_agora()
 
 
 def _refazer_agora():
-    falar(f"Vou fazer de novo: {_ultimo.comando}")
-    _ultimo.resposta = None
-    if _ultimo.envio:
-        return enviar_whatsapp(*_ultimo.envio)
-    resultado = _obter_resultado(_ultimo.comando)
-    if resultado["acao"] in _SOBRE_O_ULTIMO:
+    ultimo = _ultimo()
+    falar(f"Vou fazer de novo: {ultimo.comando}")
+    ultimo.resposta = None
+    if ultimo.envio:
+        return enviar_whatsapp(*ultimo.envio)
+    resultado = _obter_resultado(ultimo.comando)
+    if resultado["acao"] in SOBRE_ANTERIORES:
         # A IA não entendeu o pedido original; insistir daria voltas sem fim
         return {"acao": "falar", "parametro": "",
                 "resposta": "Não consegui refazer. Peça de novo com outras palavras."}
@@ -198,17 +239,20 @@ def _obter_resultado(comando, anterior=None):
     # ── Passo 1: comando rápido (brain.py) ────────────────────────────
     resultado = processar_comando(comando)
 
-    if resultado and resultado["acao"] == "nao_deu_certo":
-        # Se a IA respondeu o pedido anterior, ela sabe melhor do que se trata
-        resultado = {"acao": "refazer"} if anterior and not anterior.pela_ia else None
+    if resultado and resultado["acao"] in DEPENDEM_DO_ANTERIOR:
+        if anterior is None or anterior.pela_ia:
+            # Se a IA respondeu o pedido anterior, ela sabe melhor do que se trata
+            resultado = None
+        elif resultado["acao"] == "nao_deu_certo":
+            resultado = {"acao": "refazer"}
 
     if resultado:
         print("[Info] Comando direto detectado.")
-        if resultado["acao"] not in ("aguardar", *_SOBRE_O_ULTIMO):
+        if resultado["acao"] not in ("aguardar", *SOBRE_ANTERIORES):
             _lembrar_comando(comando, resultado)
         return resultado
 
-    _ultimo.pela_ia = True
+    _ultimo().pela_ia = True
 
     # ── Passo 2: contexto do Obsidian ─────────────────────────────
     contexto_obsidian = obter_contexto_obsidian(comando) if ENVIAR_DADOS_PESSOAIS else None
@@ -243,7 +287,6 @@ def _obter_resultado(comando, anterior=None):
 
 
 def ciclo_de_comando():
-    global _ultimo
     # Prompt muda se há estado pendente
     if _estado_pendente:
         tipo = _estado_pendente.get("tipo")
@@ -289,20 +332,18 @@ def ciclo_de_comando():
     if any(w in texto_comando for w in ["esquece tudo", "limpar histórico", "limpar conversa",
                                         "nova conversa", "recomeçar conversa", "zerar conversa"]):
         limpar_historico()
-        _ultimo = None
+        _registros.clear()
         falar("Histórico de conversa limpo. Podemos começar do zero.")
         return
 
     # Registrado antes de executar, para o Jarvis lembrar dele mesmo se der erro
-    anterior, _ultimo = _ultimo, Registro(comando)
+    anterior = _ultimo()
+    _registros.append(Registro(comando))
     resultado = _obter_resultado(comando, anterior)
 
-    if resultado["acao"] in _SOBRE_O_ULTIMO:
-        _ultimo = anterior
-        if resultado["acao"] == "ultimo_comando":
-            falar(descrever(_ultimo))
-            return
-        resultado = _refazer()
+    if resultado["acao"] in SOBRE_ANTERIORES:
+        _registros.pop()  # a fala é sobre outro pedido, não é um pedido
+        resultado = _tratar_anteriores(resultado["acao"])
 
     _entregar(comando, resultado)
 
