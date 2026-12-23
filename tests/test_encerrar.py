@@ -36,7 +36,7 @@ class JanelaFalsa:
     def rodar(self):
         self.encerrar.wait()
 
-    def atualizar_status(self, texto):
+    def atualizar_status(self, texto, estado):
         self.status.append(texto)
 
     def atualizar_comando(self, comando):

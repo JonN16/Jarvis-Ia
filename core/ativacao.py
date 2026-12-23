@@ -4,6 +4,16 @@ tecla F9 ou pelo botão Iniciar. Só um comando roda por vez.
 """
 
 import threading
+from enum import Enum, auto
+
+
+class Estado(Enum):
+    """O que o Jarvis está fazendo; a janela muda de aparência com ele"""
+    PREPARANDO = auto()
+    ESPERANDO = auto()
+    OUVINDO = auto()
+    PROCESSANDO = auto()
+    PARADO = auto()
 
 
 class Ativador:
@@ -12,7 +22,8 @@ class Ativador:
         ciclo: função que ouve e executa um comando
         encerrar: threading.Event que termina o programa
         criar_detector: função que devolve o detector da frase de ativação
-        ao_mudar_status: função que recebe o texto de status
+        ao_mudar_status: função que recebe o texto de status e o Estado
+                         (None quando o estado não muda)
         """
         self._ciclo = ciclo
         self._encerrar = encerrar
@@ -34,18 +45,18 @@ class Ativador:
         """Botão Parar: fecha o microfone até o próximo F9 ou Iniciar"""
         self._pausado.set()
         if self._em_comando.is_set():
-            self._ao_mudar_status("Parando depois deste comando...")
+            self._ao_mudar_status("Parando depois deste comando...", None)
 
     def rodar(self):
         """Laço principal; roda em uma thread própria até o programa encerrar"""
-        self._ao_mudar_status("Preparando a ativação por voz...")
+        self._ao_mudar_status("Preparando a ativação por voz...", Estado.PREPARANDO)
         try:
             self._detector = self._criar_detector()
         except Exception as e:
             print(f"[Ativação] Ativação por voz indisponível, use F9: {e}")
 
         while not self._encerrar.is_set():
-            self._ao_mudar_status(self._texto_de_espera())
+            self._ao_mudar_status(*self._status_de_espera())
             if not self._esperar_ativacao():
                 continue
             self._em_comando.set()
@@ -57,12 +68,12 @@ class Ativador:
             finally:
                 self._em_comando.clear()
 
-    def _texto_de_espera(self):
+    def _status_de_espera(self):
         if self._pausado.is_set():
-            return "Parado. Aperte F9 ou Iniciar para voltar"
+            return "Parado. Aperte F9 ou Iniciar para voltar", Estado.PARADO
         if self._detector:
-            return f"Diga '{self._detector.frase}' ou aperte F9"
-        return "Aperte F9 ou Iniciar para falar"
+            return f"Diga '{self._detector.frase}' ou aperte F9", Estado.ESPERANDO
+        return "Aperte F9 ou Iniciar para falar", Estado.ESPERANDO
 
     def _esperar_ativacao(self) -> bool:
         """True se é hora de ouvir um comando; False se o estado mudou"""

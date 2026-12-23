@@ -9,7 +9,7 @@ from services.whatsapp_service import controlar_whatsapp
 from core.voice import falar
 from core.memory import adicionar_historico as salvar_historico_disco
 from services.obsidian_service import buscar_aprendizado
-from core.ativacao import Ativador
+from core.ativacao import Ativador, Estado
 from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS
 
 
@@ -59,10 +59,10 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
 _janela = None
 
 
-def _mostrar_status(texto):
+def _mostrar_status(texto, estado):
     print(f"[Status] {texto}")
     if _janela:
-        _janela.atualizar_status(texto)
+        _janela.atualizar_status(texto, estado)
 
 
 def _lembrar_comando(comando, resultado):
@@ -89,7 +89,7 @@ def ciclo_de_comando():
         print("\n[Ouvindo] Como posso ajudar?")
         falar("Diga seu comando.")
 
-    _mostrar_status("Ouvindo...")
+    _mostrar_status("Ouvindo...", Estado.OUVINDO)
     comando = ouvir()
     if not comando:
         return
@@ -97,7 +97,7 @@ def ciclo_de_comando():
     print(f"[Processando] Comando: {comando}")
     if _janela:
         _janela.atualizar_comando(comando)
-    _mostrar_status("Processando...")
+    _mostrar_status("Processando...", Estado.PROCESSANDO)
     salvar_historico_disco(comando)
 
     # ── Estado pendente — resolve antes de qualquer outra coisa ──────
