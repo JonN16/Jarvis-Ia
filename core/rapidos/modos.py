@@ -1,5 +1,6 @@
 """Modos: uma frase que abre programas, põe música e liga um timer"""
 
+import os
 import re
 import unicodedata
 import webbrowser
@@ -10,7 +11,7 @@ from core.datas import extrair_duracao
 from core.lembretes import Pedido
 from core.rapidos.respostas import dizer
 from services import modos_service
-from services.app_finder import abrir_app
+from services.app_finder import abrir_app, abrir_no_vscode, abrir_pasta
 from services.lembretes_service import cancelar_do_modo, criar as criar_lembrete
 from services.modos_service import ErroModos, Modo
 from services.spotify_service import controlar_spotify
@@ -32,7 +33,7 @@ _RE_LISTAR = re.compile(
 _RE_EDITAR = re.compile(
     rf"{INICIO}(?:(?:editar?|edite|mudar?|mude|alterar?|altere|configurar?|configure|personalizar?|abrir|abre|abra)"
     r" (?:(?:o|os|as|meus|arquivo|configurações|dos|de) )*modos"
-    r"|(?:criar?|crie|adicionar?|adicione) (?:(?:um|outro|novo) )*modo(?: .+)?"
+    r"|(?:criar?|crie|adicionar?|adicione) (?:(?:um|outro|novo) )*modo(?: novo)?"
     r"|(?:editar?|edite|configurar?|configure) (?:o )?modo(?: (?:de )?\w+)?)" + _FIM)
 
 # "Ativar modo sleep" suspende o computador, em core/rapidos/sistema.py
@@ -70,12 +71,37 @@ def _abrir_site(endereco: str) -> bool:
     return endereco.startswith(("https://", "http://")) and webbrowser.open(endereco)
 
 
+def eh_vscode(nome: str) -> bool:
+    return simplificar(nome).replace(" ", "") in ("vscode", "visualstudiocode", "code")
+
+
+def _abrir_com_pasta(modo: Modo) -> tuple[list[str], list[str], list[str]]:
+    """Abre a pasta do modo. Devolve os programas que faltam abrir, o que abriu e o que deu errado"""
+    editor = next((n for n in modo.abrir if eh_vscode(n)), None)
+    outros = [n for n in modo.abrir if n != editor]
+    if modo.pasta == modos_service.PASTA_A_ESCOLHER:
+        return modo.abrir, [], [f"Falta escolher a pasta. Diga, por exemplo, "
+                                f"a pasta do modo {modo.nome} é estudos de C."]
+    pasta = os.path.expandvars(os.path.expanduser(modo.pasta))
+    if not os.path.isdir(pasta):
+        return modo.abrir, [], [f"Não encontrei a pasta {modo.pasta}."]
+    nome = os.path.basename(os.path.normpath(pasta)) or pasta
+    if not editor:
+        aberta = abrir_pasta(pasta)
+        return outros, [f"a pasta {nome}"] if aberta else [], [] if aberta else [f"Não consegui abrir a pasta {nome}."]
+    if abrir_no_vscode(pasta):
+        return outros, [f"{editor} na pasta {nome}"], []
+    return modo.abrir, [], [f"Não consegui abrir a pasta {nome} no VS Code."]
+
+
 def _ligar(modo: Modo, duracao=None) -> dict:
     global _ligado
     feito, problemas = [], []
 
-    abertos, faltaram = [], []
-    for nomes, abrir in ((modo.abrir, abrir_app), (modo.sites, _abrir_site)):
+    programas, abertos, faltaram = modo.abrir, [], []
+    if modo.pasta:
+        programas, abertos, problemas = _abrir_com_pasta(modo)
+    for nomes, abrir in ((programas, abrir_app), (modo.sites, _abrir_site)):
         for nome in nomes:
             (abertos if abrir(nome) else faltaram).append(nome)
     if abertos:
@@ -161,6 +187,20 @@ def tirar_modo(fala: str, modos: list[Modo]) -> tuple[Modo | None, bool, str]:
     return None, False, fala
 
 
+def conferir_materia(fala: str, modos: list[Modo]):
+    """"Modo estudo de inglês" não pode virar o modo estudo se o de inglês não existe"""
+    for modo in modos:
+        for nome in modo.nomes:
+            achado = re.search(rf"\bmodo (?:de )?{re.escape(simplificar(nome))} de (?P<resto>(?!novo\b|uma vez\b).+)",
+                               simplificar(fala))
+            if not achado or extrair_duracao(achado["resto"], exigir_prefixo=False)[0]:
+                continue
+            if tirar_modo(f" {fala}", modos)[0] is not modo:
+                continue  # existe um modo com o nome inteiro
+            inteiro = f"{modo.nome} de {' '.join(achado['resto'].split()[:3])}"
+            raise ErroModos(f"Não tenho o modo {inteiro}. Para criar, diga: cria o modo {inteiro}.")
+
+
 def _trocar_musica(fala: str) -> dict | None:
     """
     "Troca a música do modo estudo para mix amor", "coloca a playlist mix amor em
@@ -199,6 +239,7 @@ def _trocar_musica(fala: str) -> dict | None:
         modo = _achar(modos, _ligado.nome)
         if not modo:
             return None  # foi apagado do arquivo
+    conferir_materia(sem_troca, modos)
 
     nome = pedido["nome"] or ""
     if not trocar:
@@ -303,15 +344,14 @@ def _atender(fala: str) -> dict | None:
     if not ligar:
         return None
     modos = modos_service.carregar()
-    nome, duracao = ligar["nome"], None
-    modo = _achar(modos, nome)
-    if not modo:
-        # "modo estudo por 30 minutos"
-        duracao, nome = extrair_duracao(nome, exigir_prefixo=False)
+    # "modo estudo por 30 minutos"
+    duracao, nome = extrair_duracao(ligar["nome"], exigir_prefixo=False)
+    if duracao:
         nome = re.sub(r"(?: (?:por|de|durante|com|timer))+$", "", nome)
-        modo = _achar(modos, nome)
+    modo = _achar(modos, nome)
     if modo:
         return _ligar(modo, duracao)
+    conferir_materia(fala, modos)
     # Sem um verbo, pode ser outro assunto ("modo de preparo do bolo")
     if ligar["verbo"] and nome not in _DO_SISTEMA and len(nome.split()) <= 3:
         nomes = juntar([m.nome for m in modos])

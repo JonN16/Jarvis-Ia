@@ -23,6 +23,8 @@ _MODELO = """\
 # sites    = endereços, separados por vírgula
 # playlist = nome de uma playlist sua no Spotify, o link dela, ou "curtidas"
 # timer    = tempo até o aviso, como "50 minutos" ou "1 hora"
+# pasta    = caminho de uma pasta. Abre no VS Code, se o modo abrir o VS Code, ou no Explorador
+# como     = nome de outro modo. O que faltar neste vem de lá
 #
 # Apague ou deixe vazia a linha que não quiser. Para criar um modo, copie um bloco.
 
@@ -51,9 +53,24 @@ playlist = curtidas
 timer = 15 minutos
 """
 
+# Acrescentado também a um modos.ini que já existia, uma única vez
+_MARCA_MATERIAS = "# Um modo por matéria"
+_MATERIAS = f"""
+{_MARCA_MATERIAS} (não apague esta linha). A playlist e o timer vêm do modo estudo, até você pôr outros aqui.
+# Falta a pasta: troque o ? pelo caminho, como C:\\Users\\voce\\Documents\\estudos-c
+
+[estrutura de dados, estudo de estrutura de dados, estudar estrutura de dados]
+como = estudo
+abrir = claude, vscode
+pasta = ?
+"""
+
 
 class ErroModos(Exception):
     """Falha com uma explicação pronta para ser falada"""
+
+
+PASTA_A_ESCOLHER = "?"
 
 
 @dataclass
@@ -65,6 +82,8 @@ class Modo:
     timer: timedelta | None = None
     # O que foi escrito no timer, quando não deu para entender
     timer_invalido: str = ""
+    # Aberta no VS Code ou no Explorador; PASTA_A_ESCOLHER se ainda falta dizer qual
+    pasta: str = ""
 
     @property
     def nome(self) -> str:
@@ -74,7 +93,13 @@ class Modo:
 def _criar_se_faltar():
     if not ARQUIVO.exists():
         # Com BOM, para qualquer editor do Windows mostrar os acentos certos
-        ARQUIVO.write_text(_MODELO, encoding="utf-8-sig")
+        ARQUIVO.write_text(_MODELO + _MATERIAS, encoding="utf-8-sig")
+
+
+def _gravar(linhas: list[str]):
+    provisorio = ARQUIVO.with_suffix(".tmp")
+    provisorio.write_text("\n".join(linhas) + "\n", encoding="utf-8-sig")
+    os.replace(provisorio, ARQUIVO)
 
 
 def _separar(texto: str) -> list[str]:
@@ -107,6 +132,28 @@ def _nomes(titulo: str) -> list[str]:
     return [nome.lower() for nome in _separar(titulo)]
 
 
+def acrescentar_materias():
+    """Põe os modos por matéria no arquivo de quem já usava os modos, sem mexer no resto"""
+    try:
+        texto = _ler_arquivo()
+        if _MARCA_MATERIAS not in texto and "estrutura de dados" not in texto.lower():
+            _gravar(texto.splitlines() + _MATERIAS.splitlines())
+    except OSError as e:
+        print(f"[Modos] Não acrescentei os modos por matéria: {e}")
+
+
+def _campo(leitor, titulo: str, campo: str) -> str:
+    """O valor do modo ou, se a linha não existe, o do modo citado em "como\""""
+    vistos = set()
+    while titulo and titulo not in vistos:
+        vistos.add(titulo)
+        if campo in leitor[titulo]:
+            return leitor[titulo][campo].strip()
+        base = leitor[titulo].get("como", "").strip().lower()
+        titulo = next((t for t in leitor.sections() if base and base in _nomes(t)), None)
+    return ""
+
+
 def carregar() -> list[Modo]:
     texto = _ler_arquivo()
 
@@ -123,11 +170,11 @@ def carregar() -> list[Modo]:
         nomes = _nomes(titulo)
         if not nomes:
             continue
-        bloco = leitor[titulo]
-        escrito = bloco.get("timer", "").strip()
+        escrito = _campo(leitor, titulo, "timer")
         timer = _ler_timer(escrito)
-        modos.append(Modo(nomes, _separar(bloco.get("abrir", "")), _separar(bloco.get("sites", "")),
-                          bloco.get("playlist", "").strip(), timer, "" if timer else escrito))
+        modos.append(Modo(nomes, _separar(_campo(leitor, titulo, "abrir")), _separar(_campo(leitor, titulo, "sites")),
+                          _campo(leitor, titulo, "playlist"), timer, "" if timer else escrito,
+                          _campo(leitor, titulo, "pasta").strip('"')))
     return modos
 
 
@@ -150,9 +197,13 @@ def guardar(modo: Modo, campo: str, valor: str):
         i = len(linhas)
     if nova not in linhas[inicio:i + 1]:
         linhas.insert(inicio + 1, nova)
-    provisorio = ARQUIVO.with_suffix(".tmp")
-    provisorio.write_text("\n".join(linhas) + "\n", encoding="utf-8-sig")
-    os.replace(provisorio, ARQUIVO)
+    _gravar(linhas)
+
+
+def criar(nomes: list[str], como: str = ""):
+    """Um modo novo no fim do arquivo. Com como, ele faz o mesmo que o outro até ser mudado"""
+    bloco = ["", f"[{', '.join(nomes)}]"] + ([f"como = {como}"] if como else [])
+    _gravar(_ler_arquivo().rstrip().splitlines() + bloco)
 
 
 def abrir_arquivo() -> bool:

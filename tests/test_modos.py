@@ -93,7 +93,7 @@ def test_sair_nao_fecha_programas_nem_mexe_na_musica(modos, frase):
 
 
 def test_listar_e_modo_desconhecido(modos):
-    assert modos.falar("quais são meus modos").startswith("Você tem: estudo, programação, jogo e descanso.")
+    assert modos.falar("quais são meus modos").startswith("Você tem: estudo, programação, jogo, descanso e estrutura de dados.")
     assert modos.falar("ativar modo avião").startswith("Não tenho o modo avião.")
 
 
@@ -389,3 +389,126 @@ def test_muse_e_modos_nao_se_confundem(modos):
         assert _modo().abrir == ["claude"], frase
         modos.abrir_app.assert_not_called()
         modos.criar.assert_not_called()
+
+
+# ------------------------------------------------------------------
+# Matérias, pastas e modos novos
+# ------------------------------------------------------------------
+@pytest.fixture
+def pasta_c(tmp_path, monkeypatch):
+    casa = tmp_path / "casa"
+    pasta = casa / "Documentos" / "Estudos C"
+    pasta.mkdir(parents=True)
+    (casa / "Estudos de Cálculo").mkdir()
+    (casa / "AppData" / "estudos de c").mkdir(parents=True)
+    monkeypatch.setattr("services.pastas_service.Path.home", lambda: casa)
+    return pasta
+
+
+def test_materia_chega_ao_arquivo_que_ja_existia(modos):
+    antigo = modos_service._MODELO.replace("playlist = curtidas", "playlist = https://open.spotify.com/playlist/x", 1)
+    _escrever(antigo)
+    modos_service.acrescentar_materias()
+    resposta = modos.falar("modo estrutura de dados")
+    assert resposta.startswith("Modo estrutura de dados ligado. Abri claude e vscode.")
+    assert "Falta escolher a pasta." in resposta
+    modos.controlar_spotify.assert_called_once_with("my_playlist", "https://open.spotify.com/playlist/x")
+    assert modos.criar.call_args.args[0].duracao == timedelta(minutes=50)
+    texto = modos_service.ARQUIVO.read_text(encoding="utf-8-sig")
+    assert texto.startswith(antigo)
+    modos_service.acrescentar_materias()
+    assert modos_service.ARQUIVO.read_text(encoding="utf-8-sig") == texto
+    # Quem apagar o modo não o recebe de volta
+    _escrever(texto[:texto.index("[estrutura")])
+    modos_service.acrescentar_materias()
+    assert len(modos_service.carregar()) == 4
+
+
+@pytest.mark.parametrize("frase", ["modo estudo de estrutura de dados", "modo estudar estrutura de dados",
+                                   "liga o modo estrutura de dados por 30 minutos",
+                                   "modo estudo de estrutura de dados por 30 minutos"])
+def test_jeitos_de_ligar_a_materia(modos, frase):
+    assert modos.falar(frase).startswith("Modo estrutura de dados ligado.")
+    assert modos.criar.call_args.args[0].duracao == timedelta(minutes=30 if "30" in frase else 50)
+
+
+@pytest.mark.parametrize("frase", [
+    "a pasta do modo estrutura de dados é estudos de C", "usa a pasta estudos de c no modo estrutura de dados",
+    "quando eu pedir o modo estrutura de dados abre o vscode na pasta de estudos de C",
+    "muda a pasta do modo estudo de estrutura de dados para estudos c",
+])
+def test_escolhe_a_pasta_por_voz(modos, pasta_c, frase):
+    assert modos.falar(frase) == ("Pronto, o modo estrutura de dados agora abre a pasta Estudos C no VS Code. "
+                                  "Ela fica em Documentos.")
+    assert modos.falar("modo estrutura de dados").startswith(
+        "Modo estrutura de dados ligado. Abri vscode na pasta Estudos C e claude.")
+    modos.abrir_no_vscode.assert_called_once_with(str(pasta_c))
+    modos.abrir_app.assert_called_once_with("claude")
+
+
+def test_pasta_que_nao_da(modos, pasta_c):
+    assert modos.falar("a pasta do modo estrutura de dados é batata").startswith("Não encontrei a pasta batata")
+    assert _modo("estrutura de dados").pasta == "?"
+    modos_service.guardar(_modo("estrutura de dados"), "pasta", r"C:\nao\existe")
+    assert "Não encontrei a pasta" in modos.falar("modo estrutura de dados")
+    assert modos.abrir_app.mock_calls == [call("claude"), call("vscode")]
+    # Sem o VS Code no modo, a pasta abre no Explorador
+    modos.falar("a pasta do modo jogo é estudos de c")
+    modos.falar("modo jogo")
+    modos.abrir_pasta.assert_called_once_with(str(pasta_c))
+
+
+def test_cria_materia_igual_ao_estudo(modos):
+    assert modos.falar("cria o modo estudo de inglês").startswith(
+        "Criei o modo inglês. Por enquanto, ele faz o mesmo que o modo estudo.")
+    _tudo = lambda m: (m.abrir, m.sites, m.playlist, m.timer)
+    assert _tudo(_modo("inglês")) == _tudo(_modo())
+    modos.falar("coloca o site youtube no modo inglês")
+    assert (_modo("inglês").sites, _modo().sites) == (["youtube.com"], [])
+    modos.falar("muda o timer do modo estudo de inglês para 20 minutos")
+    modos_service.guardar(_modo(), "playlist", "nova")
+    assert (_modo("inglês").timer, _modo().timer) == (timedelta(minutes=20), timedelta(minutes=50))
+    assert _modo("inglês").playlist == "nova"
+    assert modos.falar("modo estudo de ingles").startswith("Modo inglês ligado.")
+    assert modos.falar("cria um modo inglês").startswith("Você já tem o modo inglês.")
+
+
+def test_cria_ja_dizendo_o_que_abre(modos):
+    modos.existe_app.side_effect = lambda nome: nome != "youtube"
+    assert modos.falar("cria um modo cálculo que abre o youtube") == (
+        "Criei o modo cálculo. Por enquanto, ele faz o mesmo que o modo estudo. "
+        "Pronto, o modo cálculo agora abre claude e youtube.com.")
+    assert modos.falar("cria um modo treino") == (
+        "Criei o modo treino, ainda vazio. Para mudar, diga, por exemplo, coloca o site youtube no modo treino.")
+
+
+@pytest.mark.parametrize("frase", ["modo estudo de inglês", "coloca o discord no modo estudo de inglês",
+                                   "troca a música do modo estudo de inglês para mix amor"])
+def test_materia_que_nao_existe_nao_mexe_no_estudo(modos, frase):
+    assert "Não tenho o modo estudo de ingl" in modos.falar(frase)
+    assert (_modo().abrir, _modo().playlist) == (["claude"], "curtidas")
+    modos.abrir_app.assert_not_called()
+
+
+def test_como_em_circulo_nao_trava(modos):
+    _escrever("[a]\ncomo = b\n[b]\ncomo = a\n[c]\ncomo = x\n")
+    assert [m.abrir for m in modos_service.carregar()] == [[], [], []]
+
+
+def test_vscode_com_pasta(monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+    monkeypatch.setitem(sys.modules, "config", SimpleNamespace(APPS={}))
+    monkeypatch.delitem(sys.modules, "services.app_finder", raising=False)
+    finder = importlib.import_module("services.app_finder")
+    abertos = []
+    monkeypatch.setattr(finder.subprocess, "Popen", abertos.append)
+    monkeypatch.setattr(finder.shutil, "which", lambda nome: None)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert not finder.abrir_no_vscode("x")
+    programa = tmp_path / "Programs" / "Microsoft VS Code" / "Code.exe"
+    programa.parent.mkdir(parents=True)
+    programa.touch()
+    assert finder.abrir_no_vscode("x")
+    assert abertos == [[str(programa), "x"]]
+    sys.modules.pop("services.app_finder")

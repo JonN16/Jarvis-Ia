@@ -48,7 +48,8 @@ Ações que você mesmo pode executar agora:
   "parametro" é o pedido refeito nestes formatos, separados por ponto e vírgula se forem vários: "coloca
   o discord no modo estudo", "tira o discord do modo estudo", "coloca o site youtube no modo estudo",
   "muda o timer do modo estudo para 30 minutos", "tira o timer do modo estudo", "troca a playlist do modo
-  estudo para mix amor". Se ele não disse qual modo, escreva "desse modo". O microfone ouve "Claude"
+  estudo para mix amor", "a pasta do modo estrutura de dados é estudos de C", "cria o modo estudo de
+  inglês". Se ele não disse qual modo, escreva "desse modo". O microfone ouve "Claude"
   como "cloud". Deixe "resposta" vazia: o programa muda e confirma
 - "muse": quando ele quiser que você peça, avise ou pergunte algo ao Muse, o agente da Meta que cuida da
   agenda dele, mesmo sem usar as palavras da lista. O reconhecimento de voz costuma trocar "Muse" por

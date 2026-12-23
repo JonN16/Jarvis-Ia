@@ -53,7 +53,8 @@ O `Jarvis.pyw` abre o `main.py` com um terminal invisível e guarda a saída em 
 - `whatsapp_service.py` e `whatsapp_janela.py`: envio pelo WhatsApp Desktop, com conferência da conversa.
 - `jupiter_service.py`, `jupiter_site.py` e `jupiter_leitura.py`: aulas e notas do JúpiterWeb.
 - `lembretes_service.py`: guarda os lembretes e avisa na hora, depois que o comando em andamento termina.
-- `modos_service.py`: lê os modos de `modos.ini`, que a pessoa edita.
+- `modos_service.py`: lê os modos de `modos.ini`, que a pessoa edita, e guarda as mudanças feitas por voz.
+- `pastas_service.py`: acha uma pasta pelo nome falado.
 - `tempo_service.py` e `noticias_service.py`: previsão do Open-Meteo e manchetes do G1.
 - `obsidian_service.py`: notas e o que o Jarvis aprende sobre a pessoa.
 - `app_scanner.py` e `app_finder.py`: acham e abrem programas.

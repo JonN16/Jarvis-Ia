@@ -33,9 +33,11 @@ class JanelaFalsa:
     def __init__(self, ao_iniciar, ao_parar, encerrar):
         self.encerrar = encerrar
         self.status = []
+        self.rodando = threading.Event()
 
     def rodar(self, mostrar, bandeja, escondida):
         self.escondida = escondida
+        self.rodando.set()
         self.encerrar.wait()
 
     def atualizar_status(self, texto, estado):
@@ -136,6 +138,7 @@ class TesteEncerrar(unittest.TestCase):
 
     def test_escondido_abre_calado(self):
         app = self._iniciar(escondido=True)
+        self.main._janela.rodando.wait(5)
         self.assertTrue(self.main._janela.escondida)
         self.main.verificar_gemini.assert_not_called()
         self.assertEqual(self.falas, [])

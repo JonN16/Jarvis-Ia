@@ -12,6 +12,7 @@ from core.rapidos.respostas import PARA_A_IA, dizer
 from core.rapidos.web import SITES_CONHECIDOS
 from services import modos_service
 from services.app_finder import existe_app
+from services.pastas_service import achar_pasta
 from services.modos_service import ErroModos, Modo
 
 _COLOCAR = (r"(?:colocar?|coloque|adicionar?|adicione|incluir?|inclua|acrescentar?|acrescente|botar?|bote"
@@ -114,8 +115,10 @@ def _mudar_programas(modo: Modo, colocar: list[str], tirar: list[str]) -> dict:
 
     partes = []
     if (modo.abrir, modo.sites) != antes:
-        modos_service.guardar(modo, "abrir", ", ".join(modo.abrir))
-        modos_service.guardar(modo, "sites", ", ".join(modo.sites))
+        if modo.abrir != antes[0]:
+            modos_service.guardar(modo, "abrir", ", ".join(modo.abrir))
+        if modo.sites != antes[1]:
+            modos_service.guardar(modo, "sites", ", ".join(modo.sites))
         modos.atualizar_ligado(modo)
         tudo = juntar(modo.abrir + modo.sites)
         partes.append(f"Pronto, o modo {modo.nome} agora abre {tudo}." if tudo
@@ -144,6 +147,60 @@ def _mudar_timer(modo: Modo, duracao: timedelta | None) -> dict:
     return dizer(frase)
 
 
+# "A pasta do modo X é estudos de C", "abre o vscode na pasta estudos de C no modo X"
+_RE_PASTA = re.compile(
+    r"(?:.*\b)?pasta (?:(?:é|fica|vai ser|para|pra|por|chamada|agora|a|o|do|da|de|dos|das|em|no|na) )*(?P<nome>.+)")
+
+
+def _mudar_pasta(modo: Modo, nome: str, no_vscode: bool) -> dict:
+    pasta = achar_pasta(nome)
+    if not pasta:
+        return dizer(f"Não encontrei a pasta {nome} no computador. Você também pode dizer editar os modos e "
+                     f"colar o caminho na linha pasta do modo {modo.nome}.")
+    modos_service.guardar(modo, "pasta", str(pasta))
+    modo.pasta = str(pasta)
+    if no_vscode and not any(modos.eh_vscode(n) for n in modo.abrir):
+        modo.abrir.append("vscode")
+        modos_service.guardar(modo, "abrir", ", ".join(modo.abrir))
+    modos.atualizar_ligado(modo)
+    onde = " no VS Code" if any(modos.eh_vscode(n) for n in modo.abrir) else ""
+    # Diz também a pasta de fora, para a pessoa perceber se é a errada
+    return dizer(f"Pronto, o modo {modo.nome} agora abre a pasta {pasta.name}{onde}. Ela fica em {pasta.parent.name}.")
+
+
+_RE_CRIAR = re.compile(
+    rf"{_COMECO}(?:criar?|crie|adicionar?|adicione|fazer|faz|faça) (?:(?:um|uma|o|outro|novo) )*modo (?:(?:novo|chamado|de|do|da|para|pra) )*"
+    r"(?P<nome>.+?)(?:,? (?:que|e|para|pra|com|onde|abrindo) (?P<faz>.+))?")
+# Matérias: fazem o mesmo que o modo estudo até a pessoa mudar
+_RE_ESTUDO = re.compile(r"(?:estudo|estudar|estudos)(?: de| do| da)? (?P<materia>.+)")
+_RE_MATERIA = re.compile(r"\b(?:ingles|calculo|ga|geometria|algebra|fisica|quimica|estatistica|programacao em|estrutura)\b")
+
+
+def _criar(fala: str) -> dict | None:
+    pedido = _RE_CRIAR.fullmatch(_RE_DEPOIS.sub("", fala))
+    if not pedido or pedido["nome"] == "novo" or not re.sub(r"\W", "", pedido["nome"]) or len(pedido["nome"].split()) > 6:
+        return None
+    nome = re.sub(r"[\[\],=;#]", "", pedido["nome"]).strip()
+    lista = modos_service.carregar()
+    estudo = next((m for m in lista if "estudo" in m.nomes), None)
+    de_estudo = _RE_ESTUDO.fullmatch(nome)
+    materia = de_estudo["materia"] if de_estudo else nome
+    if any(simplificar(n) in (simplificar(nome), simplificar(materia)) for m in lista for n in m.nomes):
+        return dizer(f"Você já tem o modo {materia}. Para mudar, diga, por exemplo, coloca o site youtube no modo {materia}.")
+
+    if estudo and (de_estudo or _RE_MATERIA.search(simplificar(nome))):
+        modos_service.criar([materia, f"estudo de {materia}", f"estudar {materia}"], como=estudo.nome)
+        frase = f"Criei o modo {materia}. Por enquanto, ele faz o mesmo que o modo {estudo.nome}."
+    else:
+        materia = nome
+        modos_service.criar([nome])
+        frase = f"Criei o modo {nome}, ainda vazio."
+    if pedido["faz"]:
+        mudanca = mudar_pela_ia(f"{pedido['faz']} no modo {materia}")
+        return dizer(f"{frase} {mudanca['resposta']}")
+    return dizer(f"{frase} Para mudar, diga, por exemplo, coloca o site youtube no modo {materia}.")
+
+
 def _ler(resto: str):
     """
     O que mudar, como função que recebe o modo, ou None. resto é a fala sem o
@@ -163,6 +220,11 @@ def _ler(resto: str):
         if duracao and not re.search(rf"\b{_ABRIR}\b|\bplaylist\b|\bm[úu]sica", sobra):
             return lambda modo: _mudar_timer(modo, duracao)
         return None
+
+    pasta = _RE_PASTA.fullmatch(resto)
+    if pasta:
+        nome = _RE_DEPOIS.sub("", pasta["nome"])
+        return lambda modo: _mudar_pasta(modo, nome, bool(re.search(r"\bvs ?code\b|\bvisual studio\b", resto)))
 
     colocar, retirar = [], []
     trocar = _RE_TROCAR.fullmatch(resto)
@@ -192,6 +254,9 @@ def _tirar_musica(modo: Modo) -> dict:
 def _mudar(fala: str) -> dict | None:
     if _RE_LEMBRETE.search(fala):
         return None
+    criado = _criar(fala)
+    if criado:
+        return criado
     lista = modos_service.carregar()
     modo, no_ligado, resto = tirar_modo(f" {fala}", lista)
     if not modo and not no_ligado:
@@ -204,6 +269,7 @@ def _mudar(fala: str) -> dict | None:
         modo = next((m for m in lista if modos.esta_ligado(m)), None)
         if not modo:
             return dizer("Nenhum modo está ligado. Diga o nome dele, por exemplo, abre o Claude no modo estudo.")
+    modos.conferir_materia(fala, lista)
     return mudanca(modo)
 
 

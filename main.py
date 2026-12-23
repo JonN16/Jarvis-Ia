@@ -32,6 +32,7 @@ from core.memory import adicionar_historico as salvar_historico_disco
 from services.jupiter_service import responder as responder_jupiter
 from services.obsidian_service import buscar_aprendizado
 from services.lembretes_service import Vigia
+from services.modos_service import acrescentar_materias
 from services.tempo_service import prever
 from core.ativacao import Ativador, Estado
 from core.instancia import ser_o_unico
@@ -668,6 +669,7 @@ def main(escondido=False):
     else:
         falar("Sistemas inicializados e Gemini conectado.")
 
+    acrescentar_materias()
     _encerrar.clear()
 
     def calar():

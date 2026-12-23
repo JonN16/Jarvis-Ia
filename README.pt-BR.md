@@ -74,11 +74,13 @@ As notas do Obsidian e os comandos rápidos, como mensagens de WhatsApp, não v�
 
 ## Modos
 
-Já vêm quatro: estudo, programação, jogo e descanso. Diga "editar os modos" para abrir o arquivo `modos.ini` no Bloco de notas e escolher os programas, os sites, a playlist e o timer de cada um, ou criar outros. Salve e use, sem reiniciar o Jarvis.
+Já vêm cinco: estudo, programação, jogo, descanso e estrutura de dados. Diga "editar os modos" para abrir o arquivo `modos.ini` no Bloco de notas e escolher os programas, os sites, a playlist e o timer de cada um, ou criar outros. Salve e use, sem reiniciar o Jarvis.
 
 "Modo estudo por 30 minutos" troca o tempo só daquela vez. "Sair do modo estudo" cancela o timer e pausa a música, mas deixa os programas abertos, para você não perder nada que não salvou. "Quais são meus modos" diz os nomes.
 
 Também dá para mudar por voz, e a mudança fica guardada: "quando eu pedir o modo estudo, abre o Discord", "coloca o site youtube no modo estudo", "tira o Discord do modo jogo" ou "muda o timer do modo estudo para 30 minutos".
+
+Há também um modo por matéria. "Modo estrutura de dados" abre o Claude e o VS Code na pasta que você escolher: "a pasta do modo estrutura de dados é estudos de C". O Jarvis procura a pasta pelo nome; se achar a errada, cole o caminho em `modos.ini`. "Cria o modo estudo de inglês" faz um modo novo, com a playlist e o timer do modo estudo até você mudar.
 
 Para trocar a música, diga "troca a música do modo estudo para mix amor" ou, com o modo ligado, "coloca a playlist mix amor em vez dessas". A escolha fica guardada. O Jarvis só procura entre as suas playlists. Os mixes que o próprio Spotify cria não aparecem para ele: coloque o mix para tocar no aplicativo e diga "usa essa playlist no modo estudo".
 

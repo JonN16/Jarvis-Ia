@@ -38,6 +38,8 @@ COMANDOS = [
      ["quando eu pedir o modo estudo abre o discord", "coloca o discord no modo estudo",
       "tira o discord do modo jogo", "muda o timer do modo estudo para 30 minutos",
       "tira o timer do modo estudo"]),
+    ("criar um modo; os de matérias começam iguais ao modo estudo. Um modo também pode abrir uma pasta",
+     ["cria o modo estudo de inglês", "cria um modo cálculo que abre o youtube"]),
     ("dizer a previsão do tempo", ["previsão do tempo", "vai chover amanhã em Campinas"]),
     ("contar as notícias", ["notícias", "notícias de tecnologia"]),
     ("dar um resumo do dia com hora, tempo, lembretes e notícias", ["bom dia", "resumo do dia"]),

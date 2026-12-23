@@ -29,7 +29,7 @@ _BIBLIOTECAS = [
 ]
 # Funções usadas pelo cérebro, por módulo de services/
 _FUNCOES = {
-    "app_finder": ["abrir_app", "existe_app"],
+    "app_finder": ["abrir_app", "existe_app", "abrir_no_vscode", "abrir_pasta"],
     "spotify_service": ["controlar_spotify", "buscar_musica"],
     "obsidian_service": ["criar_nota", "buscar_notas", "aprender_informacao",
                          "buscar_aprendizado", "lembrar_preferencia", "salvar_preferencia"],
