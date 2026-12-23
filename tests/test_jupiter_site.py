@@ -1,0 +1,101 @@
+"""
+Testa a leitura num navegador de verdade, com páginas inventadas no lugar do site.
+É pulado se o Playwright ou o Chromium dele não estiver instalado. Para usar outro
+Chromium, ponha o caminho dele na variável CHROMIUM.
+"""
+
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+try:
+    from playwright.sync_api import Error, sync_playwright
+except ImportError:
+    raise unittest.SkipTest("Playwright não instalado")
+
+from services import jupiter_site as site  # noqa: E402
+from services.jupiter_leitura import ler_aulas, ler_notas  # noqa: E402
+
+_CHROMIUM = os.getenv("CHROMIUM")
+_MENU = """<a href="gradeHoraria?codmnu=4759">Grade horária</a> <a href="notas?codmnu=1">Notas e faltas</a>
+<a href="creditos?codpes=7654321">Créditos</a> <a href="cancelar">Cancelar matrícula</a>
+<a href="https://exemplo.com/notas">Notas de fora</a>"""
+_PAGINAS = {
+    # A pessoa digita e envia sozinha; aqui a própria página faz isso
+    "webLogin.jsp": """<form action="principal"><input name="codpes"><input name="senusu" type="password"></form>
+        <script>setTimeout(() => document.forms[0].submit(), 500)</script>""",
+    "principal": _MENU,
+    "gradeHoraria": _MENU + """<select id="curso"></select><button id="buscar">Buscar</button><div id="g"></div><script>
+        setTimeout(() => curso.innerHTML = '<option value="1">Curso</option>', 300);
+        buscar.onclick = () => setTimeout(() => {
+          const c = ['ini','fim','seg','ter','qua','qui','sex','sab'], v = ['08:10','09:50','SSC0621-2026201'];
+          g.innerHTML = '<div class="ui-jqgrid"><table><tr>'
+            + c.map(n => `<th id="tableGradeHoraria_${n}">${n}</th>`).join('')
+            + '</tr></table><table class="ui-jqgrid-btable" id="tableGradeHoraria"><tr class="jqgrow">'
+            + c.map((n, i) => `<td aria-describedby="tableGradeHoraria_${n}">${v[i] || ''}</td>`).join('')
+            + '</tr></table></div>'}, 300)</script>""",
+    "notas": """<table><tr><td>Semestre</td><td>Disciplina</td><td>Nota</td></tr>
+        <tr><td>2026/1</td><td>SMA0353 - Cálculo I</td><td>8,0</td></tr></table>""",
+    "creditos": "<table><tr><td>Aluno</td><td>Fulano</td></tr></table>",
+    "obterDisciplina": "<p>Disciplina: SSC0621 - Modelagem</p>",
+}
+
+
+class TesteSite(unittest.TestCase):
+    def setUp(self):
+        self.visitadas = []
+        teste = self
+
+        class Navegador:
+            def __init__(self, playwright):
+                self.real = playwright.chromium.launch(executable_path=_CHROMIUM)
+                self.close = self.real.close
+
+            def new_context(self, **opcoes):
+                contexto = self.real.new_context(**opcoes)
+                contexto.route("**/*", teste._atender)
+                return contexto
+
+        for nome, valor in [("_abrir_navegador", Navegador), ("PAUSA", 0), ("ESPERA_TELA", 5)]:
+            p = patch.object(site, nome, valor)
+            p.start()
+            self.addCleanup(p.stop)
+        try:
+            with sync_playwright() as p:
+                p.chromium.launch(executable_path=_CHROMIUM).close()
+        except Error:
+            self.skipTest("Chromium do Playwright não instalado")
+
+    def _atender(self, rota):
+        nome = rota.request.url.split("?")[0].rsplit("/", 1)[-1]
+        self.visitadas.append(nome)
+        rota.fulfill(body=_PAGINAS.get(nome, ""), content_type="text/html; charset=utf-8")
+
+    def test_le_grade_e_notas(self):
+        lido = site.ler_site(lambda grade: [a["sigla"] for a in ler_aulas(grade)])
+        self.assertEqual(ler_aulas(lido["grade"]),
+                         [{"dia": 0, "inicio": "08:10", "fim": "09:50", "sigla": "SSC0621"}])
+        self.assertEqual(ler_notas(lido["notas"]), [{"sigla": "SMA0353", "periodo": "2026/1", "nota": "8,0"}])
+        self.assertEqual(lido["nomes"], {"SSC0621": "Modelagem"})
+        self.assertNotIn("creditos", self.visitadas)
+
+    def test_diagnostico_abre_mais_telas_mas_nenhuma_que_altera(self):
+        lido = site.ler_site(lambda grade: [], diagnostico=True)
+        self.assertIn("creditos", self.visitadas)
+        self.assertNotIn("cancelar", self.visitadas)
+        texto = str(lido["estrutura"])
+        for dado in ["Fulano", "7654321", "SMA0353", "8,0"]:
+            self.assertNotIn(dado, texto)
+
+    def test_desiste_se_ninguem_entrar(self):
+        with patch.object(site, "ESPERA_LOGIN", 1), patch.dict(_PAGINAS, {"webLogin.jsp": "<form></form>"}):
+            with self.assertRaisesRegex(site.ErroJupiter, "tempo"):
+                site.ler_site(lambda grade: [])
+
+
+if __name__ == "__main__":
+    unittest.main()

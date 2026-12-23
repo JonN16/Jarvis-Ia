@@ -19,6 +19,7 @@ from services.gemini_service import (
 )
 from core.voice import falar, parar
 from core.memory import adicionar_historico as salvar_historico_disco
+from services.jupiter_service import responder as responder_jupiter
 from services.obsidian_service import buscar_aprendizado
 from core.ativacao import Ativador, Estado
 from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS
@@ -143,6 +144,17 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
 _janela = None
 
 
+# Criado por main(); None quando o ciclo roda sem ele
+_ativador = None
+
+
+def _avisar(texto):
+    """Fala algo que terminou em segundo plano, sem atropelar um comando"""
+    if _ativador:
+        _ativador.esperar_livre()
+    falar(texto)
+
+
 def _mostrar_status(texto, estado):
     print(f"[Status] {texto}")
     if _janela:
@@ -151,7 +163,8 @@ def _mostrar_status(texto, estado):
 
 def _lembrar_comando(comando, resultado):
     """Põe um comando rápido na conversa com a IA, se o usuário permitir"""
-    if ENVIAR_DADOS_PESSOAIS:
+    # Notas e aulas nunca vão para a IA, mesmo com a permissão
+    if ENVIAR_DADOS_PESSOAIS and not resultado.get("privado"):
         adicionar_ao_historico("user", comando)
         adicionar_ao_historico("assistant", resultado.get("resposta", ""))
 
@@ -280,6 +293,9 @@ def _obter_resultado(comando, anterior=None):
 
     if resultado:
         print("[Info] Comando direto detectado.")
+        if resultado["acao"] == "jupiter":
+            resultado = {"acao": "falar", "parametro": "", "privado": True,
+                         "resposta": responder_jupiter(resultado["parametro"], comando, _avisar)}
         if resultado["acao"] not in ("aguardar", *SOBRE_ANTERIORES):
             _lembrar_comando(comando, resultado)
         return resultado
@@ -401,7 +417,7 @@ def _criar_detector():
 
 
 def main():
-    global _janela
+    global _janela, _ativador
     from ui.interface import JarvisInterface
 
     print("=" * 50)
@@ -417,7 +433,7 @@ def main():
         falar("Sistemas inicializados e Gemini conectado.")
 
     _encerrar.clear()
-    ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status, parar)
+    ativador = _ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status, parar)
     _janela = JarvisInterface(ativador.pedir_comando, ativador.pausar, _encerrar)
 
     ATALHO = 'f9'

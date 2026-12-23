@@ -6,6 +6,7 @@ import re
 import webbrowser
 import pyautogui
 from core.comandos import avisar_nao_encontrado, extrair_app
+from core.jupiter_comandos import interpretar as interpretar_jupiter
 from core.ultimo_comando import interpretar
 from services.app_finder import abrir_app
 from services.spotify_service import controlar_spotify, buscar_musica
@@ -607,6 +608,11 @@ def processar_comando(comando):
         aprender_informacao(categoria, conteudo)
         print(f"[Obsidian] ✅ Salvo em '{categoria}': {conteudo}")
         return {"acao": "falar", "parametro": "", "resposta": f"Anotado. Vou lembrar que {conteudo}."}
+
+    # ── 1b. JÚPITERWEB — a leitura e a resposta ficam em main.py e no serviço
+    pedido_jupiter = interpretar_jupiter(comando_lower)
+    if pedido_jupiter:
+        return {"acao": "jupiter", "parametro": pedido_jupiter, "resposta": ""}
 
     # ── 2. PADRÃO "X chama Y" / "X é Y" ─────────────────────────────
     # Ignora se o comando tem palavras de ação (música, spotify, abrir, etc.)

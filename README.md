@@ -17,6 +17,7 @@ Um assistente de voz profissional baseado em Python que conversa usando o Gemini
 - ✅ Integração com Spotify Premium, sem abrir a tela ([como conectar](SPOTIFY_SETUP.md))
 - ✅ Envio de mensagens pelo WhatsApp Desktop
 - ✅ Memória e notas no Obsidian
+- ✅ Aulas e notas do JúpiterWeb da USP, sem guardar a senha ([como conectar](JUPITER_SETUP.md))
 
 ## 📁 Estrutura do Projeto
 
@@ -43,6 +44,9 @@ Jarvis-Ia/
 │   ├── whatsapp_service.py # Envio pelo WhatsApp Desktop
 │   ├── whatsapp_janela.py  # Leitura e teclado na janela do WhatsApp
 │   ├── obsidian_service.py # Memória e notas no Obsidian
+│   ├── jupiter_service.py  # Aulas e notas do JúpiterWeb
+│   ├── jupiter_site.py     # Leitura do site, depois do seu login
+│   ├── jupiter_leitura.py  # Entende as tabelas do site
 │   ├── windows_service.py # Controle de janelas e processos
 │   └── system_service.py # Controle do sistema
 │
@@ -131,6 +135,7 @@ LANGUAGE = "pt-BR"          # Idioma
 - **pyautogui** - Controle de mouse
 - **spotipy** - Integração com a API do Spotify
 - **python-dotenv** - Variáveis de ambiente (.env)
+- **playwright** - Abre o JúpiterWeb no Edge ou no Chrome já instalado
 - **pyperclip** - Área de transferência (usado pelo WhatsApp)
 - **uiautomation** - Lê a janela do WhatsApp para conferir a conversa antes de enviar
 
