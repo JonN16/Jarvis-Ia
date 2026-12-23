@@ -193,7 +193,7 @@ class _SemResposta(Exception):
 
 
 def _explicar_erro(erro: Exception) -> str:
-    """Frase falada para cada tipo de falha; o detalhe vai para o terminal"""
+    """Frase falada para cada tipo de falha; o detalhe vai para o log"""
     print(f"[Gemini] Erro: {erro}")
 
     if isinstance(erro, _SemResposta):
@@ -208,7 +208,7 @@ def _explicar_erro(erro: Exception) -> str:
             return "Atingi o limite de uso do Gemini. Espere um minuto. Se continuar, só amanhã."
         if erro.code >= 500:
             return "O Gemini está fora do ar no momento. Tente de novo daqui a pouco."
-        return "O Gemini recusou o pedido. Veja o detalhe no terminal."
+        return "O Gemini recusou o pedido. Veja o detalhe no log."
     if isinstance(erro, httpx2.TimeoutException):
         return "O Gemini demorou demais para responder. Tente de novo."
     if isinstance(erro, httpx2.TransportError):

@@ -42,6 +42,7 @@ flowchart LR
 ## Project structure
 
 ```
+Jarvis.pyw         Opens Jarvis without a terminal and keeps the log
 main.py            Listening loop and follow-up questions
 config.py          Settings
 core/
@@ -53,7 +54,7 @@ core/
   voice.py         Speech queue that can be interrupted
   wake_word.py     Local wake word detection
 services/          Spotify, WhatsApp, Gemini, Obsidian, weather, news and Windows
-ui/                Animated window
+ui/                Animated window and tray icon
 docs/              Guides, in Portuguese
 tests/             Automated tests
 ```
@@ -70,8 +71,10 @@ cd Jarvis-Ia
 python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
-python main.py
+python criar_atalhos.py
 ```
+
+The last command adds Jarvis to the Start menu and makes it start with Windows, hidden in the system tray. Closing the window keeps it listening; say "encerrar" or use the tray icon to quit. To see the log in a terminal instead, run `python main.py`.
 
 For open conversation, create a free key at [Google AI Studio](https://aistudio.google.com/apikey) and save it in the `GEMINI_API_KEY` environment variable. Without it, the built-in commands still work. Spotify needs a Premium account and a one-time setup, described in [docs/SPOTIFY.md](docs/SPOTIFY.md) (in Portuguese).
 

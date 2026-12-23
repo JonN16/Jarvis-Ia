@@ -31,7 +31,7 @@ def executar(resultado):
             falha = "Não consegui abrir esse site."
     except Exception as e:
         print(f"Erro ao executar ação: {e}")
-        falha = "Não consegui abrir. Veja o detalhe no terminal."
+        falha = "Não consegui abrir. Veja o detalhe no log."
 
     if falha:
         # A IA também precisa saber que não deu certo

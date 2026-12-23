@@ -7,6 +7,10 @@ import threading
 import time
 from enum import Enum, auto
 
+# O microfone pode sumir (PC suspenso, fone desligado) ou demorar a aparecer
+# quando o Windows abre; de tempos em tempos, em segundos, tenta de novo
+ESPERA_MICROFONE = 30
+
 
 class Estado(Enum):
     """O que o Jarvis está fazendo; a janela muda de aparência com ele"""
@@ -35,6 +39,8 @@ class Ativador:
         self._calar = calar
         self._interrompeu = False
         self._detector = None
+        self._tentar_apos = 0.0
+        self._ultima_falha = None
         self._pedido = threading.Event()
         self._pausado = threading.Event()
         self._em_comando = threading.Event()
@@ -72,12 +78,9 @@ class Ativador:
     def rodar(self):
         """Laço principal; roda em uma thread própria até o programa encerrar"""
         self._ao_mudar_status("Preparando a ativação por voz...", Estado.PREPARANDO)
-        try:
-            self._detector = self._criar_detector()
-        except Exception as e:
-            print(f"[Ativação] Ativação por voz indisponível, use F9: {e}")
-
         while not self._encerrar.is_set():
+            if self._hora_de_tentar():
+                self._preparar_detector()
             self._ao_mudar_status(*self._status_de_espera())
             if not self._esperar_ativacao():
                 continue
@@ -93,6 +96,26 @@ class Ativador:
             finally:
                 self._em_comando.clear()
 
+    def _hora_de_tentar(self) -> bool:
+        return (self._detector is None and not self._pausado.is_set()
+                and time.monotonic() >= self._tentar_apos)
+
+    def _preparar_detector(self):
+        try:
+            self._detector = self._criar_detector()
+        except Exception as e:
+            self._anotar_falha("Ativação por voz indisponível", e)
+            if isinstance(e, ImportError):
+                self._tentar_apos = float("inf")  # falta instalar; insistir não resolve
+
+    def _anotar_falha(self, o_que, erro):
+        self._detector = None
+        self._tentar_apos = time.monotonic() + ESPERA_MICROFONE
+        # A mesma falha se repete a cada tentativa; no log, uma vez basta
+        if str(erro) != self._ultima_falha:
+            self._ultima_falha = str(erro)
+            print(f"[Ativação] {o_que}, use F9: {erro}")
+
     def _status_de_espera(self):
         if self._pausado.is_set():
             return "Parado. Aperte F9 ou Iniciar para voltar", Estado.PARADO
@@ -105,9 +128,9 @@ class Ativador:
         if self._detector and not self._pausado.is_set():
             try:
                 detectou = self._detector.esperar(self._deve_interromper)
+                self._ultima_falha = None
             except Exception as e:
-                print(f"[Ativação] Falha no microfone, use F9: {e}")
-                self._detector = None
+                self._anotar_falha("Falha no microfone", e)
                 return False
             return (detectou or self._pedido.is_set()) and not self._encerrar.is_set()
 
@@ -115,7 +138,7 @@ class Ativador:
         while not self._encerrar.is_set():
             if self._pedido.wait(0.2):
                 return not self._encerrar.is_set()
-            if self._pausado.is_set() != estava_pausado:
+            if self._pausado.is_set() != estava_pausado or self._hora_de_tentar():
                 return False
         return False
 

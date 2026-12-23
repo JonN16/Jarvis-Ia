@@ -21,7 +21,7 @@ _SIMULADOS = [
     "config", "services.app_finder", "services.spotify_service",
     "services.obsidian_service", "services.system_service",
     "services.windows_service", "services.whatsapp_service",
-    "services.gemini_service", "ui.interface", "core.wake_word",
+    "services.gemini_service", "ui.interface", "ui.bandeja", "core.wake_word",
     "services.lembretes_service", "services.tempo_service", "services.noticias_service",
 ]
 _REAIS = ["main", "core.actions", "core.ativacao", "core.brain", "core.listener", "core.voice", "core.memory"]
@@ -34,7 +34,8 @@ class JanelaFalsa:
         self.encerrar = encerrar
         self.status = []
 
-    def rodar(self):
+    def rodar(self, mostrar, bandeja, escondida):
+        self.escondida = escondida
         self.encerrar.wait()
 
     def atualizar_status(self, texto, estado):
@@ -83,13 +84,13 @@ class TesteEncerrar(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def _iniciar(self):
-        t = threading.Thread(target=self.main.main, daemon=True)
+    def _iniciar(self, escondido=False):
+        t = threading.Thread(target=self.main.main, args=(escondido,), daemon=True)
         t.start()
         limite = time.time() + 5
         # Espera o primeiro "Aperte F9": _dizer o confundiria com o do fim do comando
         while time.time() < limite:
-            if "esc" in self.teclas and any("Aperte F9" in s for s in self.main._janela.status):
+            if "f9" in self.teclas and any("Aperte F9" in s for s in self.main._janela.status):
                 break
             time.sleep(0.01)
         else:
@@ -120,9 +121,25 @@ class TesteEncerrar(unittest.TestCase):
         self._dizer("encerrar")
         self._confirmar_encerrado(app)
 
-    def test_esc_continua_fechando(self):
+    def test_esc_em_outro_programa_nao_fecha(self):
         app = self._iniciar()
-        self.teclas["esc"]()
+        self.assertEqual(list(self.teclas), ["f9"])
+        self.main._encerrar.set()
+        self._confirmar_encerrado(app)
+
+    def test_encerrar_pelo_icone_fecha(self):
+        app = self._iniciar()
+        _, encerrar = self.mocks["ui.bandeja"].abrir_bandeja.call_args.args
+        encerrar.set()
+        self._confirmar_encerrado(app)
+        self.mocks["ui.bandeja"].abrir_bandeja.return_value.fechar.assert_called_once()
+
+    def test_escondido_abre_calado(self):
+        app = self._iniciar(escondido=True)
+        self.assertTrue(self.main._janela.escondida)
+        self.main.verificar_gemini.assert_not_called()
+        self.assertEqual(self.falas, [])
+        self.main._encerrar.set()
         self._confirmar_encerrado(app)
 
     def test_encerrar_decidido_pela_ia_fecha(self):
@@ -168,7 +185,7 @@ class TesteEncerrar(unittest.TestCase):
         self._dizer("que horas são")
         app.join(0.8)
         self.assertTrue(app.is_alive())
-        self.teclas["esc"]()
+        self.main._encerrar.set()
         self._confirmar_encerrado(app)
 
     def test_frases_que_encerram(self):
