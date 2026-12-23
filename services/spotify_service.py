@@ -141,13 +141,22 @@ def _parecidas(a: str, b: str) -> bool:
     return SequenceMatcher(None, a, b).ratio() >= 0.75
 
 
+def _sem_enfeite(texto: str) -> str:
+    """Só as palavras que contam, sem "de", "o", "uma"..."""
+    todas = _simplificar(texto).split()
+    return " ".join([p for p in todas if p not in _SEM_PESO] or todas)
+
+
+def _semelhanca(a: str, b: str) -> float:
+    return SequenceMatcher(None, _sem_enfeite(a), _sem_enfeite(b)).ratio()
+
+
 def _palavras_achadas(pedido: str, texto: str) -> tuple[int, int]:
     """
     Quantas palavras do pedido aparecem no texto, e quantas eram. Aceita
     pequenas diferenças, porque a voz troca letras ("metálica" por "Metallica").
     """
-    todas = _simplificar(pedido).split()
-    palavras = [p for p in todas if p not in _SEM_PESO] or todas
+    palavras = _sem_enfeite(pedido).split()
     no_texto = _simplificar(texto).split()
     return sum(any(_parecidas(p, t) for t in no_texto) for p in palavras), len(palavras)
 
@@ -180,6 +189,8 @@ def _buscar_musica(sp, nome: str) -> dict:
 
 
 def _tocar_musica(sp, nome: str) -> str:
+    if _sem_enfeite(nome) == "dj":
+        raise ErroSpotify(_SEM_DJ)
     achados = sp.search(q=nome, type="track,artist", limit=5)
     for artista in achados["artists"]["items"]:
         if SequenceMatcher(None, _simplificar(artista["name"]), _simplificar(nome)).ratio() >= 0.85:
@@ -214,6 +225,11 @@ def _tocar_curtidas(sp) -> str:
     return "Tocando suas músicas curtidas"
 
 
+# Pela API, pedir o DJ só faz a música parar
+_SEM_DJ = ("O Spotify não me deixa ligar o DJ dele. Você pode ligar no aplicativo do Spotify, "
+           "procurando por DJ.")
+
+
 def _minhas_playlists(sp) -> list:
     playlists = []
     for inicio in range(0, 500, 50):
@@ -224,23 +240,27 @@ def _minhas_playlists(sp) -> list:
     return playlists
 
 
-def _escolher_playlist(playlists: list, nome: str) -> dict | None:
+def _escolher_playlist(playlists: list, nome: str, semelhanca_minima: float = 0) -> dict | None:
     """A playlist com todas as palavras do pedido; entre várias, a de nome mais próximo"""
     achadas = []
     for playlist in playlists:
         tem, total = _palavras_achadas(nome, playlist["name"])
-        if total and tem == total:
+        if total and tem == total and _semelhanca(playlist["name"], nome) >= semelhanca_minima:
             achadas.append(playlist)
-    return max(achadas, default=None, key=lambda p: SequenceMatcher(
-        None, _simplificar(p["name"]), _simplificar(nome)).ratio())
+    return max(achadas, default=None, key=lambda p: _semelhanca(p["name"], nome))
 
 
 def _tocar_playlist(sp, nome: str) -> str:
-    playlist = _escolher_playlist(_minhas_playlists(sp), nome)
+    # As da pessoa vêm primeiro, mesmo que o nome tenha outras palavras. "DJ" é
+    # exceção: só uma playlist com esse nome exato vale mais que o DJ do Spotify
+    e_o_dj = _sem_enfeite(nome) == "dj"
+    playlist = _escolher_playlist(_minhas_playlists(sp), nome, 1 if e_o_dj else 0)
     dono = ""
+    if not playlist and e_o_dj:
+        raise ErroSpotify(_SEM_DJ)
     if not playlist:
         achadas = sp.search(q=nome, type="playlist", limit=10)["playlists"]["items"]
-        playlist = _escolher_playlist([p for p in achadas if p], nome)
+        playlist = _escolher_playlist([p for p in achadas if p], nome, 0.8)
         if not playlist:
             raise ErroSpotify(f"Não encontrei a playlist {nome}. "
                               "As que o próprio Spotify cria para você não aparecem para mim.")
@@ -292,7 +312,9 @@ def _explicar(erro: spotipy.SpotifyException) -> str:
     if erro.http_status == 401:
         return "O Spotify não reconheceu sua conta. Rode o conectar spotify de novo."
     if erro.http_status == 403:
-        return "O Spotify não permitiu. Isso acontece se a conta não for Premium ou se a música não puder mudar agora."
+        if "premium" in str(erro).lower():
+            return "O Spotify só permite isso com uma conta Premium."
+        return "O Spotify não deixou fazer isso agora. Pode não haver outra música para onde ir."
     if erro.http_status == 404:
         return "O Spotify não está tocando nada. Peça uma música primeiro."
     if erro.http_status == 429:

@@ -94,6 +94,8 @@ class TesteFrases(unittest.TestCase):
             ("colocar playlist mix amor", ("playlist", "mix amor")),
             ("colocar playlist no spotify mix amor", ("playlist", "mix amor")),
             ("toca a minha playlist de treino", ("playlist", "treino")),
+            ("playlist dj", ("playlist", "dj")),
+            ("playlist treino", ("playlist", "treino")),
             ("tocar playlist no spotify", ("playlist", None)),
         ]:
             with self.subTest(frase):
@@ -193,6 +195,28 @@ class TesteApi(unittest.TestCase):
         self.assertIn("Não encontrei a playlist mix amor", mensagem)
         self.sp.start_playback.assert_not_called()
 
+    def test_playlist_de_outra_pessoa_precisa_ter_o_nome_pedido(self):
+        self.sp.current_user_playlists.return_value = {"items": [], "next": None}
+        dono = {"display_name": "Ana"}
+        self._achados(playlists=[{"name": "REBITADOS (DJ WAGNER) funk pesado", "uri": "u1", "owner": dono}])
+        self.assertIn("Não encontrei", self._pedir("playlist", "funk pesado")[1])
+        self.sp.start_playback.assert_not_called()
+        self._achados(playlists=[{"name": "Mix do Amor", "uri": "u2", "owner": dono}])
+        self.assertEqual(self._pedir("playlist", "mix amor")[1], "Tocando a playlist Mix do Amor, de Ana")
+
+    def test_playlist_minha_vem_antes_mesmo_com_nome_maior(self):
+        self.sp.current_user_playlists.return_value = {
+            "items": [{"name": "Mix amor da Ju 2026", "uri": "minha"}], "next": None}
+        self._achados(playlists=[{"name": "Mix Amor", "uri": "outra", "owner": None}])
+        self.assertEqual(self._pedir("playlist", "mix amor")[1], "Tocando a playlist Mix amor da Ju 2026")
+
+    def test_dj_do_spotify_nao_toca_qualquer_coisa(self):
+        self.sp.current_user_playlists.return_value = {"items": [{"name": "DJ Alok", "uri": "u"}], "next": None}
+        for acao in ("play", "playlist"):
+            self.assertIn("não me deixa ligar o DJ", self._pedir(acao, "dj")[1])
+        self.sp.start_playback.assert_not_called()
+        self.assertEqual(self._pedir("playlist", "dj alok")[1], "Tocando a playlist DJ Alok")
+
     def test_playlist_depois_da_primeira_pagina(self):
         self.sp.current_user_playlists.side_effect = [
             {"items": [], "next": "mais"}, {"items": [{"name": "Mix Amor", "uri": "u"}], "next": None}]
@@ -222,7 +246,8 @@ class TesteApi(unittest.TestCase):
         self.sp.volume.assert_called_once_with(40)
 
     def test_erros_sao_explicados(self):
-        for falha, trecho in [(erro(401), "conectar"), (erro(403), "Premium"), (erro(404), "Peça uma música"),
+        for falha, trecho in [(erro(401), "conectar"), (erro(403), "não deixou"),
+                              (spotipy.SpotifyException(403, -1, "Premium required"), "Premium"), (erro(404), "Peça uma música"),
                               (erro(429), "daqui a pouco"), (requests.ConnectionError(), "internet")]:
             with self.subTest(trecho):
                 self.sp.next_track.side_effect = falha
