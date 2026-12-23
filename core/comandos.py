@@ -9,7 +9,7 @@ import re
 # processar_comando reconhece cada frase: ao criar um comando, inclua-o aqui.
 COMANDOS = [
     ("abrir aplicativos do computador", ["abrir discord", "abrir calculadora"]),
-    ("fechar aplicativos", ["fechar chrome"]),
+    ("fechar aplicativos", ["fechar discord", "fechar navegador"]),
     ("mandar mensagem no WhatsApp e abrir o WhatsApp",
      ["manda mensagem para Ana dizendo que já cheguei", "abrir whatsapp"]),
     ("passar pedidos ao Muse, o agente da Meta, pelo WhatsApp; a resposta dele chega lá",

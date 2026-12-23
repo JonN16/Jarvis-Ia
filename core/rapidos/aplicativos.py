@@ -6,6 +6,7 @@ import unicodedata
 from core.comandos import extrair_app
 from core.rapidos.respostas import abrir_e_avisar, dizer
 from services.app_finder import abrir_app
+from services.navegador_service import NOMES, abertos as navegadores_abertos, padrao as navegador_padrao
 from services.windows_service import controlar_janela, encerrar_processo_janela
 
 
@@ -16,7 +17,6 @@ _PROCESSOS = {
     "files": "explorer",
     "arquivos": "explorer",
     "chrome": "chrome",
-    "navegador": "chrome",
     "opera gx": "opera",
     "opera": "opera",
     "firefox": "firefox",
@@ -53,6 +53,46 @@ def _sem_acentos(texto):
     return "".join(c for c in separado if unicodedata.category(c) != "Mn").lower()
 
 
+# "O navegador", "aquele navegador aí": sem dizer qual
+_RE_NAVEGADOR = re.compile(r"(?:(?:aquele|esse|este|meu|minha|janela) )*(?:navegador|browser)(?: (?:aberto|ai|la|agora|por favor))*")
+_RE_FECHAR_NAVEGADOR = re.compile(r"(?P<antes>.*\b(?:fech|encerr)\w* (?:o )?)(?P<nome>.+)")
+
+
+def nomear_navegador(pedido: str) -> str:
+    """"Fechar o navegador" → "fechar o opera", se só o Opera estiver aberto. Senão, o mesmo pedido"""
+    m = _RE_FECHAR_NAVEGADOR.fullmatch(_sem_acentos(pedido).strip(" .,!?"))
+    if m and _RE_NAVEGADOR.fullmatch(m["nome"]):
+        abertos = navegadores_abertos()
+        if len(abertos) == 1:
+            return m["antes"] + abertos[0]
+    return pedido
+
+
+def pede_navegador_sem_nome(pedido: str) -> bool:
+    m = _RE_FECHAR_NAVEGADOR.fullmatch(_sem_acentos(pedido).strip(" .,!?"))
+    return bool(m and _RE_NAVEGADOR.fullmatch(m["nome"]))
+
+
+def corrigir_navegador(pedido: str) -> str:
+    """A IA não vê o que está aberto. Se ela escolheu um navegador fechado, não vale o palpite"""
+    m = _RE_FECHAR_NAVEGADOR.fullmatch(pedido.lower().strip(" .,!?"))
+    if m and m["nome"] in NOMES:
+        abertos = navegadores_abertos()
+        if abertos and m["nome"] not in abertos:
+            return "fechar navegador"
+    return pedido
+
+
+def _fechar_navegador():
+    abertos = navegadores_abertos()
+    if not abertos:
+        return dizer("Não encontrei nenhum navegador aberto.")
+    if len(abertos) > 1:
+        return {"acao": "aguardar", "tipo": "qual_navegador", "mensagem": "",
+                "resposta": f"Qual eu fecho: {', '.join(abertos[:-1])} ou {abertos[-1]}?"}
+    return dizer(encerrar_processo_janela(abertos[0])[1])
+
+
 def fechar_app(comando, texto):
     """Encerra um aplicativo, ou fecha a janela ativa se nenhum for citado"""
     _GATILHOS_FECHAR = ["fechar ", "fecha ", "feche ", "encerrar o ", "encerra o ",
@@ -62,6 +102,9 @@ def fechar_app(comando, texto):
     if any(g in _cmd_norm for g in _GATILHOS_FECHAR):
         # Palavras inteiras: tirar só "o " também cortaria o fim de "bloco"
         _app_fechar = " ".join(p for p in re.findall(r"[^\s.,!?]+", _cmd_norm) if p not in _NAO_SAO_NOME)
+
+        if _RE_NAVEGADOR.fullmatch(_app_fechar):
+            return _fechar_navegador()
 
         _nome_processo = _PROCESSOS.get(_app_fechar, _app_fechar) if _app_fechar else None
 
@@ -82,8 +125,11 @@ def abrir_app_conhecido(comando, texto):
         return abrir_e_avisar("claude code", "Claude Code")
     if "discord" in texto:
         return abrir_e_avisar("discord", "Discord")
-    if any(w in texto for w in ["chrome", "navegador", "browser"]):
+    if "chrome" in texto:
         return abrir_e_avisar("chrome", "Chrome")
+    if any(w in texto for w in ["navegador", "browser"]):
+        navegador = navegador_padrao() or "chrome"
+        return abrir_e_avisar(navegador, navegador.title())
     if any(w in texto for w in ["vscode", "visual studio", "code"]):
         return abrir_e_avisar("vscode", "Visual Studio Code")
     if any(w in texto for w in ["calc", "calculadora"]):

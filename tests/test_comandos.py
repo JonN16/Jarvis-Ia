@@ -8,7 +8,7 @@ import pytest
 @pytest.mark.parametrize("frase, app, resposta", [
     ("abrir discord", "discord", "Abrindo Discord"),
     ("abre o chrome", "chrome", "Abrindo Chrome"),
-    ("abrir navegador", "chrome", "Abrindo Chrome"),
+    ("abrir navegador", "opera", "Abrindo Opera"),
     ("abrir vscode", "vscode", "Abrindo Visual Studio Code"),
     ("abrir visual studio", "vscode", "Abrindo Visual Studio Code"),
     ("abrir calculadora", "calculator", "Abrindo Calculadora"),

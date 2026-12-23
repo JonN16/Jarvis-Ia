@@ -39,6 +39,7 @@ _FUNCOES = {
     "lembretes_service": ["reiniciar_timer", "criar", "listar", "cancelar", "cancelar_do_modo"],
     "tempo_service": ["prever", "cidade_salva"],
     "noticias_service": ["manchetes"],
+    "navegador_service": ["abertos", "padrao"],
 }
 
 
@@ -84,6 +85,9 @@ def servicos(funcoes_reais, monkeypatch):
                  "controlar_janela", "controlar_whatsapp"):
         simuladas[nome].return_value = {"sucesso": True, "mensagem": f"resposta de {nome}"}
     sim.encerrar_processo_janela.return_value = (True, "processo encerrado")
+    sim.abertos.return_value = ["opera"]
+    sim.padrao.return_value = "opera"
+    sys.modules["services.navegador_service"].NOMES = ("chrome", "edge", "opera")
     sim.criar_nota.return_value = (True, "nota criada")
     sim.buscar_notas.return_value = []
     sim.buscar_aprendizado.return_value = []
@@ -91,7 +95,8 @@ def servicos(funcoes_reais, monkeypatch):
     for nome in ("reiniciar_timer", "criar", "listar", "cancelar", "prever", "manchetes"):
         simuladas[nome].return_value = f"resposta de {nome}"
 
-    sim.acionados = lambda: {nome for nome, s in simuladas.items() if s.called} | {
+    sim.acionados = lambda: {nome for nome, s in simuladas.items()
+                             if s.called and nome not in ("abertos", "padrao")} | {
         nome for nome in ("pyautogui", "webbrowser") if getattr(sim, nome).mock_calls}
     sim.processar = importlib.import_module("core.brain").processar_comando
     sim.contexto = importlib.import_module("core.rapidos.memoria").obter_contexto_obsidian

@@ -143,7 +143,7 @@ def test_ia_reconhece_um_comando(ciclo, servicos, continuar):
     ("desligar o computador", None, "Posso desligar o computador?"),
     ("quero dormir", ("comando", "suspender"), "Posso suspender o computador?"),
     ("fecha logo esse negócio de navegador porque eu não aguento mais", ("comando", "fechar chrome"),
-     "Posso fechar chrome?"),
+     "Posso fechar opera?"),
     ("já pode sair", ("encerrar",), "Quer que eu me desligue?")])
 def test_o_que_faz_estrago_pede_confirmacao(ciclo, servicos, continuar, fala, da_acao, pergunta):
     ciclo.pensar.return_value = da_ia(*da_acao or ())

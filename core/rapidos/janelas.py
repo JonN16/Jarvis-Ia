@@ -3,6 +3,7 @@
 import re
 
 from core.rapidos.respostas import dizer
+from services.navegador_service import abertos as navegadores_abertos
 from services.windows_service import controlar_janela
 
 
@@ -38,6 +39,8 @@ def mudar_tamanho(comando, texto):
     if acao == "minimizar" and re.fullmatch(r"(?:tudo|todas as janelas|todos os (?:apps|aplicativos|programas))(?: .*)?", alvo):
         return dizer(controlar_janela("minimizar_tudo")["mensagem"])
     app = " ".join(_RE_NAO_E_NOME.sub(" ", alvo).split())
+    if app in ("navegador", "browser"):
+        app = next(iter(navegadores_abertos()), app)
     # Sem nome, vale para a janela ativa
     return dizer(controlar_janela(acao, app or None)["mensagem"])
 

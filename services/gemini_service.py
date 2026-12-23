@@ -7,6 +7,7 @@ from google.genai import errors, types
 
 from config import MODEL_NAME
 from core.comandos import descrever_comandos
+from services import modos_service
 from services.busca_service import pesquisar
 
 # A chave fica em GEMINI_API_KEY (variável do Windows ou arquivo .env)
@@ -42,8 +43,13 @@ Mensagem para uma pessoa: só com o que ele ditou; se ele não disse o texto, us
 Ana" e o programa pergunta. Mensagem, fechar programa e desligar: o programa confirma com ele antes,
 então não pergunte você.
 
+Os modos dele vêm no aviso "Modos que existem". Para ligar um, escolha o que mais combina com o que
+ele vai fazer: se há um modo da matéria ou do assunto citado, use esse, e não o geral ("modo estudo").
+
 OUTRAS AÇÕES
-- "abrir_app": abrir um aplicativo. "parametro" é o nome dele (spotify, discord, chrome, vscode...)
+- "abrir_app": abrir um aplicativo. "parametro" é o nome dele (spotify, discord, vscode...)
+  Se ele disser só "navegador", escreva "navegador", aqui e em "fechar navegador": o programa sabe
+  qual ele usa. Não suponha que seja o Chrome
 - "abrir_site": abrir um site no navegador. "parametro" é a URL completa, com https://
 - "pesquisar": pesquisar na internet. "parametro" é o texto da pesquisa,
   curto e completo, sem depender da conversa ("cotação do dólar hoje"). Você recebe o que foi achado
@@ -250,12 +256,24 @@ def _montar_mensagens(comando: str, contexto_obsidian: str = None) -> list:
 
     # Data e hora atual — sempre presente para o modelo não inventar
     partes = [f"[Data e hora atual: {_data_atual()}]"]
+    modos = _nomes_dos_modos()
+    if modos:
+        partes.append(f"[Modos que existem: {modos}]")
     if contexto_obsidian:
         partes.append(f"[Memória do usuário]\n{contexto_obsidian}\n---")
     partes.append(comando)
     mensagens.append(("user", _com_resultado(resultado, "\n".join(partes))))
 
     return [types.Content(role=papel, parts=[types.Part(text=texto)]) for papel, texto in mensagens]
+
+
+def _nomes_dos_modos() -> str:
+    """Só os nomes, lidos a cada pergunta porque a pessoa cria e muda modos"""
+    try:
+        return "; ".join(modo.nome for modo in modos_service.carregar())
+    except (modos_service.ErroModos, OSError) as e:
+        print(f"[Gemini] Sem os nomes dos modos: {e}")
+        return ""
 
 
 def _com_resultado(resultado: str | None, texto: str) -> str:

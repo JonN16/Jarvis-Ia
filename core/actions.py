@@ -3,6 +3,7 @@ import webbrowser
 from core.comandos import avisar_nao_encontrado, corrigir_nome_app
 from core.voice import falar
 from services.app_finder import abrir_app
+from services.navegador_service import padrao as navegador_padrao
 
 
 def _abrir_site(url):
@@ -17,6 +18,8 @@ def abrir(acao, nome):
     try:
         if acao == "abrir_app":
             nome = corrigir_nome_app(nome)
+            if nome.lower() in ("navegador", "browser"):
+                nome = navegador_padrao() or "chrome"
             aberto = bool(nome) and abrir_app(nome)
             return bool(aberto), f"Abrindo {nome}." if aberto else avisar_nao_encontrado(nome or "o aplicativo")
         aberto = bool(_abrir_site(nome))

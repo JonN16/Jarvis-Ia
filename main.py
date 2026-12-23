@@ -11,6 +11,7 @@ from core.actions import abrir, executar
 from core.brain import processar_comando
 from core.conversa import completar_ajuste, confirmou, ensina_frase, perguntar_se_faz, recusou
 from core.continuacao import eh_despedida, parece_pedido, tirar_chamado
+from core.rapidos.aplicativos import corrigir_navegador, nomear_navegador, pede_navegador_sem_nome
 from core.rapidos.agenda import tratar_lembrete
 from core.rapidos.editar_modos import mudar_pela_ia
 from core.rapidos.muse import corrigir_pedido, interpretar_muse, mostrar_conversa, perguntar_se_envia
@@ -37,6 +38,7 @@ from core.memory import adicionar_historico as salvar_historico_disco
 from services.jupiter_service import responder as responder_jupiter
 from services.obsidian_service import buscar_aprendizado
 from services.lembretes_service import Vigia
+from services.navegador_service import NOMES as NAVEGADORES
 from services.modos_service import acrescentar_materias
 from services.tempo_service import prever
 from core.ativacao import Ativador, Estado
@@ -170,6 +172,17 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
             correto = _texto_para_o_muse(comando) or corrigir_pedido(comando)
             if correto:
                 return {**perguntar_se_envia(correto), "original": pedido["original"]}
+        return None  # é outro pedido
+
+    # ── Fechar o navegador: aguardando qual ───────────────────────
+    if tipo == "qual_navegador":
+        _limpar_estado()
+        citados = [n for n in NAVEGADORES if n in comando.lower().replace("ó", "o")]
+        if citados and "não" not in comando.lower().split():
+            feitos = [processar_comando(f"fechar {n}")["resposta"] for n in citados]
+            return {"acao": "falar", "parametro": "", "resposta": ". ".join(feitos)}
+        if _eh_cancelamento(comando) or recusou(comando):
+            return _so_falar("Tá, deixei como estava.")
         return None  # é outro pedido
 
     # ── Lembrete, alarme ou timer: aguardando a hora ──────────────
@@ -433,6 +446,8 @@ def _fazer_todas(acoes, feitas):
         nome, parametro = acao["nome"], acao["parametro"].strip()
         if nome in _SOBRE_O_ANTERIOR or acao in [feita for feita, _ in feitas]:
             continue
+        if nome == "comando":
+            parametro = nomear_navegador(corrigir_navegador(parametro))
         # Fechar programa, desligar e enviar mensagem ficam para o fim, com confirmação
         if nome == "encerrar" or (nome == "comando" and (parametro == "encerrar" or _precisa_confirmar(parametro))):
             arriscadas.append("encerrar" if nome == "encerrar" else parametro)
@@ -686,7 +701,7 @@ def _perguntar():
     elif tipo == "tempo_cidade":
         print("\n[Aguardando] Cidade da previsão:")
         pergunta = "Qual é a sua cidade?"
-    elif tipo == "confirmar_pedido":
+    elif tipo in ("confirmar_pedido", "qual_navegador"):
         print("\n[Aguardando] Confirmação do pedido:")
         pergunta = _estado_pendente["pergunta"]
     elif tipo == "refazer":
@@ -705,6 +720,8 @@ def _precisa_confirmar(comando):
         return True
     if comando == "encerrar" or not e_arriscado(comando):
         return False
+    if pede_navegador_sem_nome(comando):
+        return False  # nomear_navegador já pôs o nome; sem ele, o programa só pergunta qual
     # "Me lembra de fechar a porta às 8", "toca música para dormir", "reinicia o timer"
     texto = comando.lower()
     return not (interpretar_lembrete(comando) or pede_musica(texto) or _RE_ARRISCADO_SO_NO_NOME.search(texto))
@@ -800,6 +817,8 @@ def _atender(comando, chamado=True):
     if recente:
         # "Mais um pouco", depois de "aumenta o volume"
         comando = completar_ajuste(comando, anterior.comando) or comando
+
+    comando = nomear_navegador(comando)
 
     # Um pedido ao Muse que já vai perguntar antes de enviar
     para_o_muse = interpretar_muse(comando) is not None

@@ -137,6 +137,7 @@ def test_encerrar_pela_ia_depois_de_hey_jarvis(ciclo, dizer):
 # ── Confirmações ─────────────────────────────────────────────────────
 
 def test_ia_nunca_fecha_nem_envia_sem_o_sim(ciclo, servicos, dizer):
+    servicos.abertos.return_value = ["chrome"]
     resposta = dizer("cansei, fecha tudo e avisa a ana", _acoes(
         ("comando", "fechar chrome"), ("comando", "manda mensagem para Ana dizendo que já vou"),
         ("comando", "pausar spotify"), resposta="Descansa!"))
@@ -263,3 +264,36 @@ def test_aulas_nunca_vao_para_a_ia(ciclo, dizer, monkeypatch):
     assert "Cálculo" in dizer("tem coisa da facul amanhã", _acoes(("comando", "quais minhas aulas amanhã")))
     assert "Cálculo" not in str(ciclo.main.anotar_resultado.call_args)
     assert "Cálculo" not in str(sys.modules["services.gemini_service"].adicionar_ao_historico.call_args_list)
+
+
+# ── Navegador e modos ────────────────────────────────────────────────
+
+@pytest.mark.parametrize("da_ia_veio", ["fechar navegador", "fechar chrome"])
+def test_fecha_o_navegador_que_esta_aberto(ciclo, servicos, dizer, da_ia_veio):
+    """O Chrome é palpite da IA: só o Opera está aberto"""
+    fala = "tá pesado demais aquele navegador, dá um jeito nisso"
+    assert dizer(fala, _acoes(("comando", da_ia_veio))) == "Posso fechar opera?"
+    dizer("sim")
+    servicos.encerrar_processo_janela.assert_called_once_with("opera")
+
+
+def test_varios_navegadores_abertos(ciclo, servicos, dizer):
+    servicos.abertos.return_value = ["opera", "edge"]
+    assert dizer("fecha o navegador", chamando=False) == "Qual eu fecho: opera ou edge?"
+    servicos.encerrar_processo_janela.assert_not_called()
+    dizer("o Edge", chamando=False)
+    servicos.encerrar_processo_janela.assert_called_once_with("msedge")
+    dizer("fecha o navegador")
+    dizer("nenhum, deixa")
+    servicos.encerrar_processo_janela.assert_called_once()
+
+
+def test_nenhum_navegador_aberto(ciclo, servicos, dizer):
+    servicos.abertos.return_value = []
+    assert "nenhum navegador" in dizer("fecha aquele navegador")
+    servicos.encerrar_processo_janela.assert_not_called()
+
+
+def test_continuacao_confirma_o_navegador_pelo_nome(ciclo, servicos, dizer):
+    assert dizer("fecha o navegador", chamando=False) == "Posso fechar o opera?"
+    servicos.encerrar_processo_janela.assert_not_called()

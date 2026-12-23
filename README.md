@@ -95,7 +95,7 @@ Windows, the microphone and every online service are simulated, so the tests run
 
 - The wake word is detected on the computer. Audio leaves it only after activation, when Google transcribes the command.
 - Questions that are not built-in commands go to Gemini with the recent conversation. On the free tier, Google may use that text to improve its products.
-- When Gemini picks an action, it is told only whether it worked, not what the program answered. Closing programs, shutting down and sending messages always wait for a "yes".
+- When Gemini picks an action, it is told only whether it worked, not what the program answered. It also gets the names of your modes. Closing programs, shutting down and sending messages always wait for a "yes".
 - WhatsApp messages and Obsidian notes are not sent to Gemini unless `ENVIAR_DADOS_PESSOAIS` is turned on in `config.py`.
 - For JúpiterWeb, you type the password on the university's own page. Jarvis never reads or stores it, and grades stay on the computer. Setup is in [docs/JUPITER.md](docs/JUPITER.md) (in Portuguese).
 - Weather requests send only the city to Open-Meteo.

@@ -16,6 +16,7 @@ from google.genai import types
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from services import modos_service  # noqa: E402
 from tests.apoio import da_ia  # noqa: E402
 
 RESPOSTA = da_ia("abrir_app", "steam", "Abrindo a Steam.")
@@ -65,6 +66,15 @@ class TesteGemini(unittest.TestCase):
         # As respostas anteriores vão no mesmo formato em que ele deve responder
         self.assertEqual(json.loads(resposta), RESPOSTA)
         self.assertTrue(pergunta.startswith("[Resultado das ações: abrir_app steam: não encontrei]"))
+
+    def test_conhece_os_modos_da_pessoa(self):
+        modos_service.criar(["inglês", "estudo de inglês"], como="estudo")
+        self.gemini.pensar("vou estudar inglês")
+        texto = self._enviado()["contents"][-1]["parts"][0]["text"]
+        self.assertRegex(texto, r"Modos que existem: .*estudo;.*estrutura de dados;.*inglês\]")
+        # Um arquivo com erro não impede a conversa
+        modos_service.ARQUIVO.write_text("sem título", encoding="utf-8")
+        self.assertEqual(self.gemini.pensar("oi"), RESPOSTA)
 
     def test_repensar_troca_a_escolha_anterior(self):
         self._responder(json.dumps(da_ia(resposta="Para isso, diga 'próxima música'.")))

@@ -25,7 +25,7 @@ CASOS = [
     (["me avisa de uma coisa", "de ligar pro banco amanhã às dez"], r"lembrete .*banco.*amanhã"),
     (["será que eu levo guarda-chuva hoje"], r"comando .*(?:tempo|chover)"),
     (["o que eu tenho de aula amanhã mesmo"], r"comando .*aula"),
-    (["fecha aquele navegador que tá pesado demais"], r"comando fechar"),
+    (["fecha aquele navegador que tá pesado demais"], r"comando fechar.*navegador"),
     (["avisa a Ana que eu vou atrasar"], r"comando .*mensagem.*ana.*atras"),
     (["no modo estudo eu queria que abrisse o obsidian também"], r"mudar_modo .*obsidian"),
     (["tô travado em ponteiro em C, não entra na minha cabeça"], r""),

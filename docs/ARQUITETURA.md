@@ -61,6 +61,7 @@ O `Jarvis.pyw` abre o `main.py` com um terminal invisível e guarda a saída em 
 - `jupiter_service.py`, `jupiter_site.py` e `jupiter_leitura.py`: aulas e notas do JúpiterWeb.
 - `lembretes_service.py`: guarda os lembretes e avisa na hora, depois que o comando em andamento termina.
 - `modos_service.py`: lê os modos de `modos.ini`, que a pessoa edita, e guarda as mudanças feitas por voz.
+- `navegador_service.py`: qual navegador está aberto e qual é o padrão, para "fecha o navegador".
 - `pastas_service.py`: acha uma pasta pelo nome falado.
 - `tempo_service.py` e `noticias_service.py`: previsão do Open-Meteo e manchetes do G1.
 - `obsidian_service.py`: notas e o que o Jarvis aprende sobre a pessoa.
