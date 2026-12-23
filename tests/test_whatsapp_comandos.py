@@ -4,7 +4,7 @@ Testes do envio de mensagens pelo WhatsApp.
 Tudo que toca no Windows, no microfone, na rede ou no disco é substituído por
 simulações: nenhum teste envia mensagem nem suspende a máquina.
 
-Rodar na raiz do projeto: python -m unittest discover -s tests -t .
+Rodar na raiz do projeto: python -m pytest
 """
 
 import importlib
@@ -12,39 +12,44 @@ import sys
 import unittest
 from unittest.mock import MagicMock, call, patch
 
+from tests.apoio import esquecer_modulos
+
 _SIMULADOS = [
     "pyautogui", "keyboard",
     "core.listener", "core.actions", "core.voice", "core.memory",
     "services.app_finder", "services.spotify_service", "services.obsidian_service",
     "services.system_service", "services.windows_service",
     "services.whatsapp_service", "services.gemini_service",
+    "services.lembretes_service", "services.tempo_service", "services.noticias_service",
 ]
 
 
 class BaseJarvis(unittest.TestCase):
     def setUp(self):
+        esquecer_modulos()
         simulados = {nome: MagicMock(name=nome) for nome in _SIMULADOS}
         isolamento = patch.dict(sys.modules, simulados)
         isolamento.start()
         self.addCleanup(isolamento.stop)
-        for nome in ("core.brain", "main"):
-            sys.modules.pop(nome, None)
-        self.brain = importlib.import_module("core.brain")
         self.main = importlib.import_module("main")
 
-        navegador = patch.object(self.brain, "webbrowser")
-        self.navegador = navegador.start()
+        navegador = patch("webbrowser.open")
+        self.abrir_site = navegador.start()
         self.addCleanup(navegador.stop)
 
-        self.whatsapp = MagicMock(return_value={"mensagem": "ok"})
-        self.brain.controlar_whatsapp = self.whatsapp
-
-        self.sistema = self.brain.controlar_sistema
+        self.spotify = simulados["services.spotify_service"]
+        self.janelas = simulados["services.windows_service"]
+        self.obsidian = simulados["services.obsidian_service"]
+        self.apps = simulados["services.app_finder"]
+        self.teclado = simulados["pyautogui"]
+        self.whatsapp = simulados["services.whatsapp_service"].controlar_whatsapp
+        self.whatsapp.return_value = {"mensagem": "ok"}
+        self.sistema = simulados["services.system_service"].controlar_sistema
         self.sistema.return_value = {"mensagem": "ok"}
-        self.brain.controlar_spotify.return_value = {"mensagem": "ok"}
-        self.brain.controlar_janela.return_value = {"mensagem": "ok"}
-        self.brain.buscar_musica.return_value = {"mensagem": "ok"}
-        self.brain.criar_nota.return_value = (True, "ok")
+        self.spotify.controlar_spotify.return_value = {"mensagem": "ok"}
+        self.janelas.controlar_janela.return_value = {"mensagem": "ok"}
+        self.spotify.buscar_musica.return_value = {"mensagem": "ok"}
+        self.obsidian.criar_nota.return_value = (True, "ok")
 
     def falar_para_jarvis(self, *falas):
         """Simula um aperto de F9 para cada fala."""
@@ -58,11 +63,11 @@ class BaseJarvis(unittest.TestCase):
 
     def assert_nenhuma_outra_acao(self):
         for servico in (
-            self.sistema, self.brain.controlar_spotify, self.brain.controlar_janela,
-            self.brain.encerrar_processo_janela, self.brain.abrir_app,
-            self.brain.aprender_informacao, self.brain.salvar_preferencia,
-            self.brain.criar_nota, self.brain.pyautogui.press,
-            self.navegador.open, self.main.limpar_historico, self.main.pensar,
+            self.sistema, self.spotify.controlar_spotify, self.janelas.controlar_janela,
+            self.janelas.encerrar_processo_janela, self.apps.abrir_app,
+            self.obsidian.aprender_informacao, self.obsidian.salvar_preferencia,
+            self.obsidian.criar_nota, self.teclado.press,
+            self.abrir_site, self.main.limpar_historico, self.main.pensar,
         ):
             servico.assert_not_called()
         for chamada in self.main.executar.call_args_list:
@@ -246,19 +251,19 @@ class OutrosComandosContinuam(BaseJarvis):
 
     def test_comando_dirigido_a_um_app_nao_e_mensagem(self):
         self.falar_para_jarvis("fala pro spotify pausar")
-        self.brain.controlar_spotify.assert_called_once_with("pause", None)
+        self.spotify.controlar_spotify.assert_called_once_with("pause", None)
         self.whatsapp.assert_not_called()
 
     def test_memoria_que_cita_mensagem(self):
         self.falar_para_jarvis("lembre que a ana manda mensagem para o pedro dizendo oi")
-        self.brain.aprender_informacao.assert_called_once()
-        self.assertEqual(self.brain.aprender_informacao.call_args.args[1],
+        self.obsidian.aprender_informacao.assert_called_once()
+        self.assertEqual(self.obsidian.aprender_informacao.call_args.args[1],
                          "a ana manda mensagem para o pedro dizendo oi")
         self.whatsapp.assert_not_called()
 
     def test_pesquisa_que_cita_mensagem(self):
         self.falar_para_jarvis("pesquisar no google como enviar mensagem para grupo")
-        self.assertIn("grupo", self.navegador.open.call_args.args[0])
+        self.assertIn("grupo", self.abrir_site.call_args.args[0])
         self.whatsapp.assert_not_called()
 
     def test_limpar_historico(self):

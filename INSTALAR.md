@@ -149,7 +149,7 @@ Diga "**hey jarvis**" (pronúncia em inglês) ou aperte **F9**, espere ele respo
 Quando tudo estiver funcionando:
 
 1. Customize `config.py` (velocidade de voz, wake word, etc)
-2. Adicione mais comandos em `core/brain.py`
+2. Adicione mais comandos em `core/rapidos/`
 3. Explore o arquivo `ROADMAP.md` para melhorias
 
 ---

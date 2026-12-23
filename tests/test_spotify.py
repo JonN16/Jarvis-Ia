@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 _SERVICOS = [
     "services.app_finder", "services.spotify_service", "services.obsidian_service",
     "services.system_service", "services.windows_service", "services.whatsapp_service",
+    "services.lembretes_service", "services.tempo_service", "services.noticias_service",
 ]
 
 SANDMAN = {"name": "Enter Sandman", "uri": "spotify:track:1", "artists": [{"name": "Metallica"}],
@@ -43,11 +44,13 @@ class TesteFrases(unittest.TestCase):
         sys.modules.pop("core.brain", None)
         self.addCleanup(sys.modules.pop, "core.brain", None)
         self.brain = importlib.import_module("core.brain")
+        self.spotify = sys.modules["services.spotify_service"]
+        self.abrir_app = sys.modules["services.app_finder"].abrir_app
 
     def _pedir(self, frase):
-        self.brain.controlar_spotify.reset_mock()
-        self.brain.buscar_musica.reset_mock()
-        self.brain.abrir_app.reset_mock()
+        self.spotify.controlar_spotify.reset_mock()
+        self.spotify.buscar_musica.reset_mock()
+        self.abrir_app.reset_mock()
         self.brain.processar_comando(frase)
 
     def test_sem_dizer_qual_musica_continua_a_ultima(self):
@@ -62,8 +65,8 @@ class TesteFrases(unittest.TestCase):
         ]:
             with self.subTest(frase):
                 self._pedir(frase)
-                self.brain.controlar_spotify.assert_called_once_with("play")
-                self.brain.buscar_musica.assert_not_called()
+                self.spotify.controlar_spotify.assert_called_once_with("play")
+                self.spotify.buscar_musica.assert_not_called()
 
     def test_musica_pelo_nome(self):
         for frase, nome in [
@@ -77,7 +80,7 @@ class TesteFrases(unittest.TestCase):
         ]:
             with self.subTest(frase):
                 self._pedir(frase)
-                self.brain.buscar_musica.assert_called_once_with(nome)
+                self.spotify.buscar_musica.assert_called_once_with(nome)
 
     def test_outros_pedidos(self):
         for frase, chamada in [
@@ -100,12 +103,12 @@ class TesteFrases(unittest.TestCase):
         ]:
             with self.subTest(frase):
                 self._pedir(frase)
-                self.brain.controlar_spotify.assert_called_once_with(*chamada)
+                self.spotify.controlar_spotify.assert_called_once_with(*chamada)
 
     def test_abrir_so_abre(self):
         self._pedir("abrir spotify")
-        self.brain.abrir_app.assert_called_once_with("spotify")
-        self.brain.controlar_spotify.assert_not_called()
+        self.abrir_app.assert_called_once_with("spotify")
+        self.spotify.controlar_spotify.assert_not_called()
 
 
 class TesteApi(unittest.TestCase):

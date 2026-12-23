@@ -5,10 +5,15 @@ import signal
 import keyboard
 from core.listener import calibrar, ouvir, reset_microphone
 from core.actions import executar
-from core.brain import (
-    processar_comando, obter_contexto_obsidian, remover_texto_mensagem, responder_contato_whatsapp,
-    enviar_whatsapp, confirmar_conversa_whatsapp, extrair_contato_e_mensagem
+from core.brain import processar_comando
+from core.rapidos.agenda import tratar_lembrete
+from core.rapidos.memoria import obter_contexto_obsidian
+from core.rapidos.whatsapp import (
+    confirmar_conversa_whatsapp, enviar_whatsapp, extrair_contato_e_mensagem, remover_texto_mensagem,
+    responder_contato_whatsapp
 )
+from core.informacoes import interpretar_tempo, limpar_cidade
+from core.lembretes import completar_hora
 from core.ultimo_comando import (
     DEPENDEM_DO_ANTERIOR, SOBRE_ANTERIORES, Registro, achar_tocado, descrever, e_arriscado,
     eh_sim, interpretar, listar, playlist_nova, tipo_citado
@@ -21,6 +26,8 @@ from core.voice import falar, parar
 from core.memory import adicionar_historico as salvar_historico_disco
 from services.jupiter_service import responder as responder_jupiter
 from services.obsidian_service import buscar_aprendizado
+from services.lembretes_service import Vigia
+from services.tempo_service import prever
 from core.ativacao import Ativador, Estado
 from config import WAKE_WORD, ENVIAR_DADOS_PESSOAIS
 
@@ -111,6 +118,28 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
             return {"acao": "falar", "parametro": "", "resposta": "Ok, não vou refazer.",
                     "manter_registro": True}
         return None  # é outro pedido
+
+    # ── Lembrete, alarme ou timer: aguardando a hora ──────────────
+    if tipo == "lembrete_hora":
+        pedido = _estado_pendente["mensagem"]
+        _limpar_estado()
+        if _eh_cancelamento(comando):
+            return {"acao": "falar", "parametro": "", "resposta": "Ok, não marquei nada."}
+        completo = completar_hora(pedido, comando)
+        return tratar_lembrete(completo, pedido) if completo else None  # None: é outro pedido
+
+    # ── Previsão do tempo: aguardando a cidade ────────────────────
+    if tipo == "tempo_cidade":
+        pedido = _estado_pendente["mensagem"]
+        _limpar_estado()
+        if _eh_cancelamento(comando):
+            return {"acao": "falar", "parametro": "", "resposta": "Ok."}
+        cidade = limpar_cidade(comando)
+        if not cidade or len(cidade.split()) > 5:
+            return None  # é outro pedido
+        _, dia = interpretar_tempo(pedido)
+        return {"acao": "falar", "parametro": "",
+                "resposta": prever(cidade, dia, guardar=True)}
 
     # ── WhatsApp: a conversa achada é a certa? ────────────────────
     if tipo == "whatsapp_confirmar":
@@ -353,7 +382,13 @@ def _perguntar():
         pergunta = "Para quem é a mensagem?"
     elif tipo == "whatsapp_confirmar":
         print("\n[Aguardando] Confirmação da conversa:")
-        pergunta = f"Envio para {_estado_pendente.get('conversa')}?"
+        pergunta = f"Envio para {_estado_pendente.get('contato')}?"
+    elif tipo == "lembrete_hora":
+        print("\n[Aguardando] Hora do lembrete:")
+        pergunta = "Para quando?"
+    elif tipo == "tempo_cidade":
+        print("\n[Aguardando] Cidade da previsão:")
+        pergunta = "Qual é a sua cidade?"
     elif tipo == "refazer":
         print("\n[Aguardando] Confirmação para refazer:")
         pergunta = "Posso fazer de novo?"
@@ -440,7 +475,13 @@ def main():
         falar("Sistemas inicializados e Gemini conectado.")
 
     _encerrar.clear()
-    ativador = _ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status, parar)
+
+    def calar():
+        vigia.silenciar()
+        return parar()
+
+    ativador = _ativador = Ativador(ciclo_de_comando, _encerrar, _criar_detector, _mostrar_status, calar)
+    vigia = Vigia(falar, _encerrar, ativador.em_comando)
     _janela = JarvisInterface(ativador.pedir_comando, ativador.pausar, _encerrar)
 
     ATALHO = 'f9'
@@ -453,6 +494,7 @@ def main():
     print("[Ready] Pressione 'ESC', feche a janela ou diga 'encerrar' para sair\n")
 
     threading.Thread(target=ativador.rodar, daemon=True).start()
+    threading.Thread(target=vigia.rodar, daemon=True).start()
     # O Tkinter precisa rodar na thread principal
     _janela.rodar()
 

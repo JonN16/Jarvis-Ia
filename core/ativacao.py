@@ -54,6 +54,10 @@ class Ativador:
         while self._em_comando.is_set() and not self._encerrar.is_set():
             time.sleep(0.2)
 
+    def em_comando(self) -> bool:
+        """True enquanto ouve ou executa um comando"""
+        return self._em_comando.is_set()
+
     def pausar(self):
         """
         Botão Parar: se o Jarvis está falando, só o cala. Senão, fecha o

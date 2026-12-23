@@ -88,10 +88,10 @@ Jarvis-Ia/
 
 ## 🎯 Próximas Melhorias
 
-1. **Mais Comandos Rápidos** (edite `core/brain.py`)
+1. **Mais Comandos Rápidos** (edite o assunto em `core/rapidos/`)
    ```python
-   if "seu_comando" in comando_lower:
-       return {"acao": "falar", "resposta": "resposta aqui"}
+   if "seu_comando" in texto:
+       return dizer("resposta aqui")
    ```
 
 2. **Mais Apps** (edite `config.py` - APPS dict)

@@ -137,6 +137,8 @@ def parar():
 #### `brain.py` - PROCESSAMENTO RÁPIDO
 **Responsabilidade:** Comandos que não precisam de IA
 
+Os comandos ficam em `core/rapidos/`, um módulo por assunto (`whatsapp`, `spotify`, `sistema`...). O `brain.py` só guarda a lista `_ETAPAS`, com a ordem em que são tentados: a primeira etapa que reconhece a frase a atende.
+
 ```python
 def processar_comando(comando):
     # Retorna ação se for comando rápido
@@ -204,8 +206,14 @@ obter_processos_em_uso()  # Lista de processos
 encerrar_processo(nome)   # Kill process
 ```
 
-#### `spotify_service.py` - SPOTIFY (FUTURO)
-**Status:** Placeholder para implementação futura
+#### `spotify_service.py` - SPOTIFY
+**Responsabilidade:** Tocar e controlar música pela API oficial
+
+#### `lembretes_service.py` - LEMBRETES
+**Responsabilidade:** Guardar lembretes, alarmes e timers e avisar na hora. A classe `Vigia` roda em uma thread e espera o comando em andamento terminar antes de falar
+
+#### `tempo_service.py` e `noticias_service.py` - INFORMAÇÕES
+**Responsabilidade:** Previsão do tempo (Open-Meteo) e manchetes (RSS do G1), sem chave
 
 ---
 
