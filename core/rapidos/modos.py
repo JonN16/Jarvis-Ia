@@ -15,7 +15,7 @@ from services.lembretes_service import cancelar_do_modo, criar as criar_lembrete
 from services.modos_service import ErroModos, Modo
 from services.spotify_service import controlar_spotify
 
-_INICIO = r"(?:(?:jarvis|por favor|ei|então) )*(?:(?:você )?(?:pode|consegue) |(?:eu )?(?:quero|queria) )?"
+INICIO = r"(?:(?:jarvis|por favor|ei|então) )*(?:(?:você )?(?:pode|consegue) |(?:eu )?(?:quero|queria) )?"
 _FIM = r"(?: (?:por favor|agora|aí|(?:para|pra) mim|jarvis))*"
 _LIGAR = (r"(?:ativar?|ative|ligar?|ligue|iniciar?|inicie|começar?|comece|abrir|abre|abra|colocar?|coloque"
           r"|bota|botar|põe|pôr|entrar?|entre|mudar?|mude|trocar?|troque)")
@@ -24,15 +24,16 @@ _SAIR = (r"(?:sair|sai|saia|desativar?|desative|desligar?|desligue|encerrar?|enc
 _ARTIGO = r"(?:(?:o|no|do|em|para|pra|pro|meu) )*"
 
 _RE_LIGAR = re.compile(
-    rf"{_INICIO}(?:(?P<verbo>{_LIGAR}) )?{_ARTIGO}modo (?:(?:de|do|da) )?(?P<nome>.+?){_FIM}")
-_RE_SAIR = re.compile(rf"{_INICIO}{_SAIR} {_ARTIGO}modo(?: (?:(?:de|do|da) )?(?P<nome>.+?))?{_FIM}")
+    rf"{INICIO}(?:(?P<verbo>{_LIGAR}) )?{_ARTIGO}modo (?:(?:de|do|da) )?(?P<nome>.+?){_FIM}")
+_RE_SAIR = re.compile(rf"{INICIO}{_SAIR} {_ARTIGO}modo(?: (?:(?:de|do|da) )?(?P<nome>.+?))?{_FIM}")
 _RE_LISTAR = re.compile(
-    rf"{_INICIO}(?:(?:quais|que|listar?|mostrar?|me (?:diz|fala|mostra)) )(?:são )?(?:(?:os|meus|seus) )*modos"
+    rf"{INICIO}(?:(?:quais|que|listar?|mostrar?|me (?:diz|fala|mostra)) )(?:são )?(?:(?:os|meus|seus) )*modos"
     r"(?: (?:que )?(?:(?:eu|você) )?(?:tenho|tem|existem|conhece))?")
 _RE_EDITAR = re.compile(
-    rf"{_INICIO}(?:(?:editar?|edite|mudar?|mude|alterar?|altere|configurar?|configure|personalizar?|abrir|abre|abra)"
+    rf"{INICIO}(?:(?:editar?|edite|mudar?|mude|alterar?|altere|configurar?|configure|personalizar?|abrir|abre|abra)"
     r" (?:(?:o|os|as|meus|arquivo|configurações|dos|de) )*modos"
-    r"|(?:criar?|crie|adicionar?|adicione) (?:(?:um|outro|novo) )*modo(?: .+)?)" + _FIM)
+    r"|(?:criar?|crie|adicionar?|adicione) (?:(?:um|outro|novo) )*modo(?: .+)?"
+    r"|(?:editar?|edite|configurar?|configure) (?:o )?modo(?: (?:de )?\w+)?)" + _FIM)
 
 # "Ativar modo sleep" suspende o computador, em core/rapidos/sistema.py
 _DO_SISTEMA = {"sleep", "dormir", "suspender", "hibernar"}
@@ -41,21 +42,21 @@ _DO_SISTEMA = {"sleep", "dormir", "suspender", "hibernar"}
 _ligado: Modo | None = None
 
 
-def _simplificar(texto: str) -> str:
+def simplificar(texto: str) -> str:
     separado = unicodedata.normalize("NFD", texto.lower())
     return " ".join("".join(c for c in separado if unicodedata.category(c) != "Mn").split())
 
 
 def _achar(modos: list[Modo], nome: str) -> Modo | None:
     """O modo com o nome dito, ou com um quase igual ("jogos" por "jogo")"""
-    dito = _simplificar(nome)
-    notas = [(SequenceMatcher(None, dito, _simplificar(n)).ratio(), i)
+    dito = simplificar(nome)
+    notas = [(SequenceMatcher(None, dito, simplificar(n)).ratio(), i)
              for i, modo in enumerate(modos) for n in modo.nomes]
     nota, posicao = max(notas, default=(0, 0))
     return modos[posicao] if nota >= 0.8 else None
 
 
-def _juntar(nomes: list[str]) -> str:
+def juntar(nomes: list[str]) -> str:
     return " e ".join([", ".join(nomes[:-1]), nomes[-1]]) if len(nomes) > 1 else "".join(nomes)
 
 
@@ -74,9 +75,9 @@ def _ligar(modo: Modo, duracao=None) -> dict:
         for nome in nomes:
             (abertos if abrir(nome) else faltaram).append(nome)
     if abertos:
-        feito.append(f"Abri {_juntar(abertos)}.")
+        feito.append(f"Abri {juntar(abertos)}.")
     if faltaram:
-        problemas.append(f"Não consegui abrir {_juntar(faltaram)}.")
+        problemas.append(f"Não consegui abrir {juntar(faltaram)}.")
 
     # O timer do modo anterior não vale mais
     cancelar_do_modo()
@@ -89,7 +90,7 @@ def _ligar(modo: Modo, duracao=None) -> dict:
 
     # Por último, porque abrir o Spotify pode demorar
     if modo.playlist:
-        curtidas = _simplificar(modo.playlist) == "curtidas"
+        curtidas = simplificar(modo.playlist) == "curtidas"
         resultado = controlar_spotify(*(["liked"] if curtidas else ["my_playlist", modo.playlist]))
         (feito if resultado["sucesso"] else problemas).append(resultado["mensagem"].rstrip(".") + ".")
 
@@ -141,7 +142,7 @@ _RE_ENFEITE_NOME = re.compile(
 _RE_TOCANDO = re.compile(r"que (?:está|tá|estou|tô|eu estou|eu tô) (?:tocando|ouvindo|escutando)(?: agora)?")
 
 
-def _tirar_modo(fala: str, modos: list[Modo]) -> tuple[Modo | None, bool, str]:
+def tirar_modo(fala: str, modos: list[Modo]) -> tuple[Modo | None, bool, str]:
     """O modo citado na fala, se ela fala do modo ligado sem dizer o nome, e a fala sem isso"""
     for achado in _RE_NO_MODO.finditer(fala):
         depois = fala[achado.end():].split()
@@ -164,16 +165,19 @@ def _trocar_musica(fala: str) -> dict | None:
     modos = modos_service.carregar()
     sem_troca = _RE_EM_VEZ.sub("", fala)
     em_vez = sem_troca != fala
-    modo, no_ligado, resto = _tirar_modo(sem_troca, modos)
+    modo, no_ligado, resto = tirar_modo(sem_troca, modos)
     if em_vez and not modo:
         # "Para estudar em vez dessas" também diz qual é o modo
         for achado in re.finditer(r" (?:para|pra) (\w+)", resto):
-            modo = next((m for m in modos if _simplificar(achado[1]) in map(_simplificar, m.nomes)), None)
+            modo = next((m for m in modos if simplificar(achado[1]) in map(simplificar, m.nomes)), None)
             if modo:
                 resto = resto[:achado.start()] + resto[achado.end():]
                 break
         # "Coloca X em vez dessas do modo estudo"
-        modo = modo or _tirar_modo(fala, modos)[0]
+        modo = modo or tirar_modo(fala, modos)[0]
+
+    if re.search(r"\b(?:abr(?:a|e|ir)|timer)\b", resto):
+        return None  # pede mais do que a música: a IA separa as partes
 
     trocar = _RE_TROCAR_MUSICA.fullmatch(resto)
     pedido = trocar or _RE_POR_MUSICA.fullmatch(resto)
@@ -202,19 +206,26 @@ def _trocar_musica(fala: str) -> dict | None:
     return _guardar_playlist(modo, "curtidas" if re.search(r"\bcurti(?:das?|dos?)\b", nome) else nome)
 
 
-def _esta_ligado(modo: Modo) -> bool:
+def esta_ligado(modo: Modo) -> bool:
     return _ligado is not None and _ligado.nome == modo.nome
 
 
-def _anotar(modo: Modo, playlist: str):
-    modos_service.guardar_playlist(modo, playlist)
-    if _esta_ligado(modo):
-        _ligado.playlist = playlist
+def atualizar_ligado(modo: Modo):
+    """O modo mudou no arquivo: o que está ligado muda junto"""
+    global _ligado
+    if esta_ligado(modo):
+        _ligado = modo
+
+
+def anotar_playlist(modo: Modo, playlist: str):
+    modos_service.guardar(modo, "playlist", playlist)
+    modo.playlist = playlist
+    atualizar_ligado(modo)
 
 
 def _guardar_playlist(modo: Modo, nome: str) -> dict:
     """Só guarda o que o Spotify achou, para o modo não ficar com um nome que não toca"""
-    if _esta_ligado(modo):
+    if esta_ligado(modo):
         resultado = controlar_spotify(*(["liked"] if nome == "curtidas" else ["my_playlist", nome]))
     elif nome == "curtidas":
         resultado = {"sucesso": True, "mensagem": "suas músicas curtidas"}
@@ -224,8 +235,8 @@ def _guardar_playlist(modo: Modo, nome: str) -> dict:
     if not resultado["sucesso"]:
         return dizer(f"{mensagem}. Não mudei o modo {modo.nome}. Se for um mix, coloque ele "
                      f"para tocar no aplicativo e diga: usa essa playlist no modo {modo.nome}.")
-    _anotar(modo, nome)
-    if _esta_ligado(modo):
+    anotar_playlist(modo, nome)
+    if esta_ligado(modo):
         return dizer(f"{mensagem}. Guardei para as próximas vezes no modo {modo.nome}.")
     return dizer(f"Pronto, o modo {modo.nome} agora toca {mensagem}.")
 
@@ -234,25 +245,25 @@ def _guardar_a_que_toca(modo: Modo) -> dict:
     resultado = controlar_spotify("current_playlist")
     if not resultado["sucesso"]:
         return dizer(resultado["mensagem"])
-    _anotar(modo, resultado["mensagem"])
+    anotar_playlist(modo, resultado["mensagem"])
     return dizer(f"Pronto, guardei a playlist que está tocando para o modo {modo.nome}.")
 
 
-def _limpar(texto: str) -> str:
+def limpar(texto: str) -> str:
     return " ".join(re.sub(r"[.,!?]+(?=\s|$)", " ", texto.lower()).split())
 
 
 def trocar_musica(pedido: str) -> dict | None:
     """Troca a playlist de um modo, ou devolve None se a frase não pede isso"""
     try:
-        return _trocar_musica(_limpar(pedido))
+        return _trocar_musica(limpar(pedido))
     except ErroModos as e:
         return dizer(str(e))
 
 
 def usar_modo(comando, texto):
     """Liga, encerra, lista ou edita os modos, e troca a música deles"""
-    fala = _limpar(texto)
+    fala = limpar(texto)
     try:
         # A troca pode não citar o modo ("em vez dessas"); o resto sempre cita
         if re.search(r"\bmodo\b", fala) or _RE_EM_VEZ.search(fala) or _ligado:
@@ -273,7 +284,7 @@ def _atender(fala: str) -> dict | None:
         nomes = [modo.nome for modo in modos_service.carregar()]
         if not nomes:
             return dizer("Você não tem nenhum modo. Diga editar os modos para criar um.")
-        return dizer(f"Você tem: {_juntar(nomes)}. Para mudar, diga editar os modos.")
+        return dizer(f"Você tem: {juntar(nomes)}. Para mudar, diga editar os modos.")
 
     sair = _RE_SAIR.fullmatch(fala)
     if sair:
@@ -297,6 +308,6 @@ def _atender(fala: str) -> dict | None:
         return _ligar(modo, duracao)
     # Sem um verbo, pode ser outro assunto ("modo de preparo do bolo")
     if ligar["verbo"] and nome not in _DO_SISTEMA and len(nome.split()) <= 3:
-        nomes = _juntar([m.nome for m in modos])
+        nomes = juntar([m.nome for m in modos])
         return dizer(f"Não tenho o modo {nome}." + (f" Você tem: {nomes}." if nomes else ""))
     return None

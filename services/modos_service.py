@@ -131,17 +131,20 @@ def carregar() -> list[Modo]:
     return modos
 
 
-def guardar_playlist(modo: Modo, playlist: str):
-    """Troca só a linha da playlist do modo; o resto do arquivo fica como a pessoa deixou"""
+def guardar(modo: Modo, campo: str, valor: str):
+    """Troca só a linha de um campo do modo; o resto do arquivo fica como a pessoa deixou"""
     linhas = _ler_arquivo().splitlines()
     inicio = next(i for i, linha in enumerate(linhas)
                   if (m := re.match(r"\[(.+)\]", linha)) and _nomes(m[1]) == modo.nomes)
-    nova = f"playlist = {playlist}"
+    nova = f"{campo} = {valor}".strip()
     for i in range(inicio + 1, len(linhas)):
         if linhas[i].startswith("["):
             break
-        if re.match(r"playlist\s*[=:]", linhas[i], re.IGNORECASE):
+        if re.match(rf"{campo}\s*[=:]", linhas[i], re.IGNORECASE):
             linhas[i] = nova
+            # Linhas recuadas continuam o valor antigo
+            while i + 1 < len(linhas) and re.match(r"\s+\S", linhas[i + 1]):
+                del linhas[i + 1]
             break
     else:
         i = len(linhas)

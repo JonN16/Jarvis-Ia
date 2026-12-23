@@ -234,15 +234,142 @@ def test_pedido_comum_de_musica_nao_muda_o_modo(modos, ligado):
 def test_guardar_mantem_o_resto_do_arquivo(modos):
     _escrever("# meu\n[foco, x]\nabrir = a\nPlaylist : velha\ntimer = 5\n\n[b]\nabrir = c\n[d]\nplaylist = e")
     for modo in modos_service.carregar():
-        modos_service.guardar_playlist(modo, "nova")
+        modos_service.guardar(modo, "playlist", "nova")
     assert modos_service.ARQUIVO.read_text(encoding="utf-8-sig") == (
         "# meu\n[foco, x]\nabrir = a\nplaylist = nova\ntimer = 5\n\n[b]\nplaylist = nova\nabrir = c\n[d]\nplaylist = nova\n")
 
 
 def test_ia_reescreve_a_troca(ciclo, servicos):
     servicos.controlar_spotify.return_value = {"sucesso": True, "mensagem": "a playlist Mix Amor"}
-    ciclo.pensar.return_value = {"acao": "musica_do_modo", "resposta": "",
+    ciclo.pensar.return_value = {"acao": "mudar_modo", "resposta": "",
                                  "parametro": "troca a playlist do modo estudo para mix amor"}
     ciclo.falar_comando("essas aí não dão pra estudar não, prefiro mix amor")
     assert "agora toca a playlist Mix Amor" in ciclo.executar.call_args.args[0]["resposta"]
     assert _playlist() == "mix amor"
+
+
+# ------------------------------------------------------------------
+# Mudar o que o modo abre e o timer
+# ------------------------------------------------------------------
+def _modo(nome="estudo"):
+    return next(m for m in modos_service.carregar() if m.nome == nome)
+
+
+@pytest.mark.parametrize("frase", [
+    # Como a pessoa falou no teste real
+    "e quero que você saiba que quando eu pedir o modo estudo quero que você abra o cloud e diretamente",
+    "então edito modo para o quando o modo estudo eu pedi moto estudo você abre o cloud",
+])
+def test_frases_soltas_do_teste_real(modos, frase):
+    assert modos.falar(frase) == "O modo estudo já abre claude."
+    _escrever("[estudo]\nabrir = discord\n")
+    assert modos.falar(frase) == "Pronto, o modo estudo agora abre discord e claude."
+    assert _modo().abrir == ["discord", "claude"]
+    modos.abrir_app.assert_not_called()
+
+
+@pytest.mark.parametrize("frase", [
+    "coloca o obsidian e o discord no modo estudo", "quando eu falar modo estudo abre o obsidian e o discord também",
+    "adiciona obsidian e discord no modo de estudo por favor", "abre o obsidian e o discord no modo estudo",
+    "quero que o modo estudo abra o obsidian e o discord",
+])
+def test_coloca_programas(modos, frase):
+    assert modos.falar(frase) == "Pronto, o modo estudo agora abre claude, obsidian e discord."
+    assert _modo().abrir == ["claude", "obsidian", "discord"]
+    assert _modo().playlist == "curtidas"
+
+
+@pytest.mark.parametrize("frase", [
+    "tira o discord do modo jogo", "quando eu pedir o modo jogo não abre mais o discord",
+    "remove o discord do modo jogo por favor"])
+def test_tira_programa(modos, frase):
+    assert modos.falar(frase) == "Pronto, o modo jogo não abre mais nenhum programa."
+    assert _modo("jogo").abrir == []
+
+
+def test_troca_e_o_que_nao_existe(modos):
+    assert modos.falar("troca o discord por steam no modo jogo") == "Pronto, o modo jogo agora abre steam."
+    assert modos.falar("tira o discord do modo jogo") == "O modo jogo não abria discord."
+    modos.existe_app.return_value = False
+    assert modos.falar("troca a steam por batata no modo jogo").startswith("Não encontrei batata")
+    assert _modo("jogo").abrir == ["steam"]
+
+
+def test_sites(modos):
+    modos.falar("coloca o site do youtube no modo estudo")
+    modos.falar("coloca o site moodle ponto usp ponto br no modo estudo")
+    modos.existe_app.return_value = False
+    modos.falar("abre o github no modo estudo")
+    assert (_modo().abrir, _modo().sites) == (["claude"], ["youtube.com", "moodle.usp.br", "github.com"])
+    assert "não encontrei" in modos.falar("coloca o site xyz no modo estudo").lower()
+    modos.falar("tira o youtube do modo estudo")
+    assert _modo().sites == ["moodle.usp.br", "github.com"]
+
+
+@pytest.mark.parametrize("frase, minutos", [
+    ("muda o timer do modo estudo para 30 minutos", 30), ("coloca um timer de uma hora e meia no modo estudo", 90),
+    ("quando eu pedir o modo estudo liga um timer de 25 minutos", 25), ("aumenta o tempo do modo estudo para 2 horas", 120),
+    ("quero que o modo estudo dure 40 minutos", 40),
+])
+def test_muda_o_timer(modos, frase, minutos):
+    assert modos.falar(frase).startswith("Pronto, o timer do modo estudo agora é de")
+    assert _modo().timer == timedelta(minutes=minutos)
+    modos.criar.assert_not_called()
+
+
+def test_tira_timer_e_musica(modos):
+    assert modos.falar("tira o timer do modo estudo") == "Pronto, o modo estudo não liga mais o timer."
+    assert modos.falar("tira a música do modo estudo") == "Pronto, o modo estudo não toca mais música."
+    assert (_modo().timer, _modo().timer_invalido, _modo().playlist) == (None, "", "")
+    assert modos.falar("aumenta o timer do modo jogo em 10 minutos").startswith("Diga o tempo total")
+
+
+def test_muda_o_modo_ligado(modos):
+    assert modos.falar("coloca o discord nesse modo").startswith("Nenhum modo está ligado.")
+    modos.falar("modo estudo")
+    modos.criar.reset_mock()
+    assert modos.falar("coloca o discord nesse modo") == "Pronto, o modo estudo agora abre claude e discord."
+    assert modos.falar("muda o timer desse modo para 20 minutos").endswith("Vale a partir da próxima vez que você ligar.")
+    modos.criar.assert_not_called()
+
+
+@pytest.mark.parametrize("frase", [
+    "liga o modo estudo e abre o discord", "coloca o celular no modo avião", "modo estudo", "abre o modo estudo",
+    "me lembra de colocar o discord no modo jogo às 8", "cancela o timer do modo estudo",
+    "coloca o volume em 30 no modo estudo", "o que o modo estudo abre", "quais programas o modo estudo abre",
+    "quando eu pedir o modo estudo abre o discord e toca a playlist mix amor",
+    "manda mensagem para Ana dizendo coloca o discord no modo estudo",
+])
+def test_nao_muda_o_modo_sem_ser_pedido(modos, frase):
+    modos.processar(frase)
+    assert _modo() == modos_service.Modo(["estudo", "estudar", "estudos"], ["claude"], [], "curtidas",
+                                         timedelta(minutes=50))
+    assert _modo("jogo").abrir == ["discord"]
+
+
+def test_ia_separa_varias_mudancas(ciclo, servicos):
+    servicos.controlar_spotify.return_value = {"sucesso": True, "mensagem": "a playlist Mix Amor"}
+    ciclo.pensar.return_value = {"acao": "mudar_modo", "resposta": "", "parametro":
+                                 "coloca o discord no modo estudo; troca a playlist do modo estudo para mix amor; xyz"}
+    ciclo.falar_comando("quando eu pedir o modo estudo abre o discord e toca a playlist mix amor")
+    assert ciclo.executar.call_args.args[0]["resposta"] == (
+        "Pronto, o modo estudo agora abre claude e discord. "
+        "Pronto, o modo estudo agora toca a playlist Mix Amor. Não entendi esta parte: xyz.")
+
+
+def test_guardar_tira_a_continuacao_do_valor_antigo(modos):
+    _escrever("[foco]\nabrir = a,\n    b\ntimer = 5\n")
+    modos_service.guardar(_modo("foco"), "abrir", "c")
+    assert (_modo("foco").abrir, _modo("foco").timer) == (["c"], timedelta(minutes=5))
+
+
+def test_continuacao_reconhece_a_mudanca():
+    from core.continuacao import parece_pedido
+    assert parece_pedido("e quero que você saiba que quando eu pedir o modo estudo quero que você abra o cloud")
+
+
+@pytest.mark.parametrize("frase", ["quando eu pedir o modo estudo fecha o discord",
+                                   "sempre que eu ligar o modo jogo aumenta o volume"])
+def test_condicao_que_nao_sabe_guardar_nao_e_feita_agora(modos, frase):
+    assert modos.processar(frase) is None
+    assert not modos.acionados()

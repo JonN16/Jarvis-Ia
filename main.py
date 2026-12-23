@@ -9,7 +9,7 @@ from core.actions import executar
 from core.brain import processar_comando
 from core.continuacao import eh_despedida, parece_pedido, tirar_chamado
 from core.rapidos.agenda import tratar_lembrete
-from core.rapidos.modos import trocar_musica
+from core.rapidos.editar_modos import mudar_pela_ia
 from core.rapidos.memoria import obter_contexto_obsidian
 from core.rapidos.whatsapp import (
     confirmar_conversa_whatsapp, enviar_whatsapp, extrair_contato_e_mensagem, remover_texto_mensagem,
@@ -351,14 +351,13 @@ def _marcar_pela_ia(resultado):
     return marcado
 
 
-def _trocar_musica_pela_ia(resultado):
-    """A IA só reescreve o pedido; quem troca a música do modo e confirma é o programa"""
-    pedido = resultado["parametro"]
-    trocada = trocar_musica(pedido) or {
+def _mudar_modo_pela_ia(resultado):
+    """A IA só reescreve o pedido; quem muda o modo e confirma é o programa"""
+    mudanca = mudar_pela_ia(resultado["parametro"]) or {
         "acao": "falar", "parametro": "",
-        "resposta": "Não consegui trocar. Diga, por exemplo, troca a música do modo estudo para mix amor."}
-    corrigir_ultima_resposta(resultado["resposta"], trocada["resposta"])
-    return trocada
+        "resposta": "Não consegui mudar o modo. Diga, por exemplo, coloca o Discord no modo estudo."}
+    corrigir_ultima_resposta(resultado["resposta"], mudanca["resposta"])
+    return mudanca
 
 
 def _obter_resultado(comando, anterior=None, em_duvida=False):
@@ -412,8 +411,8 @@ def _obter_resultado(comando, anterior=None, em_duvida=False):
         resultado = pensar(comando, contexto_obsidian)
     if resultado["acao"] == "lembrete":
         return _marcar_pela_ia(resultado)
-    if resultado["acao"] == "musica_do_modo":
-        return _trocar_musica_pela_ia(resultado)
+    if resultado["acao"] == "mudar_modo":
+        return _mudar_modo_pela_ia(resultado)
 
     # Se pediram para abrir algo e a IA só respondeu, nada abriu, diga o que
     # ela disser ("Abrindo a nuvem para você")

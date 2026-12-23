@@ -117,7 +117,12 @@ _RE_PEDIDO = re.compile(
 )
 
 
+# "Quero que você saiba que, quando eu pedir o modo estudo, abra o Claude"
+_RE_MUDA_MODO = re.compile(r"\bquando (?:eu )?(?:te )?(?:pedir|falar|disser|ligar|ativar) (?:o )?modo \w")
+
+
 def parece_pedido(fala: str) -> bool:
     """True quando a frase é claramente um comando do Jarvis, e não uma conversa ao lado"""
     texto = _limpar(fala)
-    return texto == "encerrar" or interpretar(fala) is not None or _RE_PEDIDO.match(texto) is not None
+    return texto == "encerrar" or interpretar(fala) is not None or _RE_PEDIDO.match(texto) is not None \
+        or _RE_MUDA_MODO.search(texto) is not None

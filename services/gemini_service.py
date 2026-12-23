@@ -42,10 +42,14 @@ Ações que você mesmo pode executar agora:
   formatos: "me lembra de ligar para Ana amanhã às 9", "me acorda amanhã às 9" ou "timer de 5
   minutos". Repita o dia e a hora como ele falou, sem trocar "amanhã" por uma data; se ele não
   disse a hora, deixe sem. Deixe "resposta" vazia: o programa marca e confirma
-- "musica_do_modo": quando ele quiser outra playlist em um modo, como o modo estudo, ou reclamar da
-  música do modo e disser qual prefere. "parametro" é o pedido refeito em um destes formatos: "troca a
-  playlist do modo estudo para mix amor" ou, se ele não disse qual modo, "troca a playlist desse modo
-  para mix amor". Deixe "resposta" vazia: o programa troca e confirma
+- "mudar_modo": quando ele quiser mudar o que um modo faz: os programas e sites que abre, a playlist ou o
+  timer. Vale também para frases soltas, como "quando eu pedir o modo estudo quero que você abra tal
+  coisa", e para reclamações da música do modo que digam qual ele prefere. Não mande ele editar os modos.
+  "parametro" é o pedido refeito nestes formatos, separados por ponto e vírgula se forem vários: "coloca
+  o discord no modo estudo", "tira o discord do modo estudo", "coloca o site youtube no modo estudo",
+  "muda o timer do modo estudo para 30 minutos", "tira o timer do modo estudo", "troca a playlist do modo
+  estudo para mix amor". Se ele não disse qual modo, escreva "desse modo". O microfone ouve "Claude"
+  como "cloud". Deixe "resposta" vazia: o programa muda e confirma
 - "refazer": só quando ele disser que o último comando não foi feito ou pedir para repetir.
   O programa sabe qual foi, mesmo que não apareça nesta conversa, e refaz. Deixe "parametro" vazio
 - "ultimo_comando": quando ele perguntar o que pediu por último ou se deu certo. O programa
@@ -112,7 +116,7 @@ _FORMATO = {
     "properties": {
         "acao": {"type": "string", "enum": [
             "falar", "abrir_app", "abrir_site", "pesquisar", "pesquisar_recente", "lembrete",
-            "musica_do_modo", "refazer", "ultimo_comando", "pedido_errado", "musica_pedida", "encerrar"]},
+            "mudar_modo", "refazer", "ultimo_comando", "pedido_errado", "musica_pedida", "encerrar"]},
         "parametro": {"type": "string"},
         "resposta": {"type": "string"},
     },

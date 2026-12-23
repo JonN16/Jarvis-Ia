@@ -8,8 +8,9 @@ eles são tentados, que importa: a primeira etapa que reconhece a frase a atende
 import re
 
 from core.rapidos import (
-    agenda, aplicativos, janelas, jupiter, memoria, modos, notas, sistema, spotify, web, whatsapp
+    agenda, aplicativos, editar_modos, janelas, jupiter, memoria, modos, notas, sistema, spotify, web, whatsapp
 )
+from core.rapidos.respostas import PARA_A_IA
 from core.ultimo_comando import interpretar
 
 _COMANDO_ENCERRAR = re.compile(
@@ -49,6 +50,8 @@ _ETAPAS = [
     # Antes de fechar_app, que trataria "encerrar o jarvis" como um programa
     _encerrar,
     _pedidos_anteriores,
+    # Antes dos lembretes ("coloca um timer de 30 minutos no modo estudo")
+    editar_modos.mudar_modo,
     # Antes da memória ("me lembra que...") e do que poderia agir pelo texto do lembrete
     agenda.lembrar,
     # Antes de fechar_app e do que abre aplicativos ("sair do modo jogo")
@@ -86,6 +89,8 @@ def processar_comando(comando):
     texto = whatsapp.remover_texto_mensagem(comando).lower()
     for etapa in _ETAPAS:
         resultado = etapa(comando, texto)
+        if resultado is PARA_A_IA:
+            return None
         if resultado:
             return resultado
     return None
