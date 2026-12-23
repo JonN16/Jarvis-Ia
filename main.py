@@ -1,9 +1,12 @@
+import re
 import threading
 import signal
 import keyboard
 from core.listener import ouvir, reset_microphone
 from core.actions import executar
-from core.brain import processar_comando, obter_contexto_obsidian
+from core.brain import (
+    processar_comando, obter_contexto_obsidian, remover_texto_mensagem, responder_contato_whatsapp
+)
 from services.gemini_service import pensar, verificar_gemini, adicionar_ao_historico, limpar_historico
 from services.whatsapp_service import controlar_whatsapp
 from core.voice import falar
@@ -23,6 +26,27 @@ _estado_pendente: dict | None = None
 _encerrar = threading.Event()
 
 
+# Só cancela quando a fala inteira é um cancelamento. "vou para casa" e
+# "cancela o jantar" são mensagens, não cancelamentos.
+_RE_CANCELAMENTO = re.compile(
+    r"(?:(?:jarvis|ok|não|nao|pode|quero|melhor|por favor) )*"
+    r"(?:"
+    r"(?:cancela|cancele|cancelar|esquece|esqueça|esquecer|para|pare|parar)"
+    r"(?: (?:isso|essa|tudo|(?:(?:a|essa) )?mensagem|(?:(?:o|esse) )?envio))?"
+    r"|deixa (?:(?:pra|para) l[áa]|quieto)|desisto|desisti"
+    r"|(?:não|nao)(?: quero)?(?: mais)? (?:envia|envie|enviar|manda|mande|mandar)"
+    r"(?: mais)?(?: (?:nada|isso|(?:(?:a|essa) )?mensagem))?"
+    r"|(?:não|nao)(?: quero mais)?"
+    r")"
+    r"(?: (?:jarvis|por favor|aí|ai))*"
+)
+
+
+def _eh_cancelamento(fala: str) -> bool:
+    limpa = " ".join(re.sub(r"[^\w\s]", " ", fala.lower()).split())
+    return _RE_CANCELAMENTO.fullmatch(limpa) is not None
+
+
 def _limpar_estado():
     global _estado_pendente
     _estado_pendente = None
@@ -39,12 +63,21 @@ def _resolver_estado_pendente(comando: str) -> dict | None:
 
     tipo = _estado_pendente.get("tipo")
 
+    # ── WhatsApp: aguardando contato ──────────────────────────────
+    if tipo == "whatsapp_contato":
+        mensagem = _estado_pendente.get("mensagem")
+        _limpar_estado()
+
+        if _eh_cancelamento(comando):
+            return {"acao": "falar", "parametro": "", "resposta": "Ok, mensagem cancelada."}
+        return responder_contato_whatsapp(comando, mensagem)
+
     # ── WhatsApp: aguardando mensagem ─────────────────────────────
     if tipo == "whatsapp_mensagem":
         contato = _estado_pendente.get("contato", "")
         _limpar_estado()
 
-        if any(w in comando.lower() for w in ["cancela", "esquece", "não", "nao", "para"]):
+        if _eh_cancelamento(comando):
             return {"acao": "falar", "parametro": "", "resposta": "Ok, mensagem cancelada."}
 
         # O comando inteiro é a mensagem
@@ -72,9 +105,20 @@ def _lembrar_comando(comando, resultado):
         adicionar_ao_historico("assistant", resultado.get("resposta", ""))
 
 
-def ciclo_de_comando():
+def _aguardar_proxima_fala(comando, resultado):
+    """Guarda o que falta saber (ex: contato ou mensagem do WhatsApp) e pergunta"""
     global _estado_pendente
+    _estado_pendente = {
+        "tipo":     resultado.get("tipo"),
+        "contato":  resultado.get("contato", ""),
+        "mensagem": resultado.get("mensagem"),
+    }
+    _lembrar_comando(comando, resultado)
+    executar({"acao": "falar", "parametro": "", "resposta": resultado.get("resposta", "")})
+    print(f"[Aguardando] Estado: {_estado_pendente}")
 
+
+def ciclo_de_comando():
     # Prompt muda se há estado pendente
     if _estado_pendente:
         tipo = _estado_pendente.get("tipo")
@@ -82,6 +126,9 @@ def ciclo_de_comando():
             contato = _estado_pendente.get("contato", "")
             print(f"\n[Aguardando] Mensagem para {contato}:")
             falar(f"Qual mensagem você quer enviar para {contato}?")
+        elif tipo == "whatsapp_contato":
+            print("\n[Aguardando] Contato da mensagem:")
+            falar("Para quem é a mensagem?")
         else:
             print("\n[Ouvindo] Como posso ajudar?")
             falar("Diga seu comando.")
@@ -103,14 +150,18 @@ def ciclo_de_comando():
     # ── Estado pendente — resolve antes de qualquer outra coisa ──────
     resultado_pendente = _resolver_estado_pendente(comando)
     if resultado_pendente:
+        if resultado_pendente.get("acao") == "aguardar":
+            _aguardar_proxima_fala(comando, resultado_pendente)
+            return
         print("[Info] Estado pendente resolvido.")
         _lembrar_comando(comando, resultado_pendente)
         executar(resultado_pendente)
         return
 
     # ── Limpar histórico ──────────────────────────────────────────────
-    if any(w in comando.lower() for w in ["esquece tudo", "limpar histórico", "limpar conversa",
-                                           "nova conversa", "recomeçar conversa", "zerar conversa"]):
+    texto_comando = remover_texto_mensagem(comando).lower()
+    if any(w in texto_comando for w in ["esquece tudo", "limpar histórico", "limpar conversa",
+                                        "nova conversa", "recomeçar conversa", "zerar conversa"]):
         limpar_historico()
         falar("Histórico de conversa limpo. Podemos começar do zero.")
         return
@@ -123,14 +174,7 @@ def ciclo_de_comando():
 
         # brain.py pediu para aguardar próxima fala (ex: WhatsApp sem mensagem)
         if resultado.get("acao") == "aguardar":
-            _estado_pendente = {
-                "tipo":    resultado.get("tipo"),
-                "contato": resultado.get("contato", ""),
-            }
-            _lembrar_comando(comando, resultado)
-            executar({"acao": "falar", "parametro": "",
-                      "resposta": resultado.get("resposta", "")})
-            print(f"[Aguardando] Estado: {_estado_pendente}")
+            _aguardar_proxima_fala(comando, resultado)
             return
 
         _lembrar_comando(comando, resultado)

@@ -241,6 +241,90 @@ def extrair_nome(comando):
 
 
 
+# ------------------------------------------------------------------
+# WhatsApp: separar o pedido de envio do texto da mensagem
+# ------------------------------------------------------------------
+
+_RE_ENVIO = re.compile(
+    r"\b(?:"
+    # "manda (uma) mensagem pro João", "envia um zap para a Ana", "mensagem pra mãe"
+    r"(?P<explicito>"
+    r"(?:(?:manda|mande|mandar|envia|envie|enviar)\s+(?:(?:um|uma|a)\s+)?(?:mensagem|whatsapp|zap)|mensagem)"
+    r"(?:\s+(?:no|pelo)\s+(?:whatsapp|zap))?"
+    r"\s+(?:pro|pra|para|ao|à)\b)"
+    # "manda mensagem", "mandar um zap no WhatsApp": falta dizer para quem
+    r"|(?P<sem_contato>(?:manda|mande|envia|envie|(?P<inf1>mandar|enviar))\s+(?:uma?\s+)?"
+    r"(?:mensagem|mensagens|whatsapp|zap)\b)"
+    # "fala pro João que...", "manda pra Ana..."
+    r"|(?:manda|mande|envia|envie|fala|fale|diz|diga|(?P<inf2>mandar|enviar|falar|dizer))"
+    r"\s+(?:pro|pra|para)\b"
+    r")"
+)
+
+# O que pode vir antes do pedido sem que ele deixe de ser o comando principal
+_RE_INICIO_ENVIO = re.compile(
+    r"(?:(?:jarvis|por favor|por gentileza|oi|olá|ei|ok|então|agora|bom dia|boa tarde|boa noite"
+    r"|você|pode|poderia|consegue|quero|queria|preciso|eu|que"
+    r"|(?:abrir|abre|abra) (?:o )?whatsapp|no whatsapp|pelo whatsapp|e)\b[\s,.!?]*)*"
+)
+
+# "fala pra mim que horas são", "fala pro Spotify pausar": o destino não é um contato
+_DESTINOS_QUE_NAO_SAO_CONTATO = {
+    "mim", "que", "quem", "onde", "quando",
+    "spotify", "chrome", "navegador", "discord", "obsidian", "google", "vscode",
+    "computador", "pc", "sistema", "windows",
+    "dormir", "suspender", "hibernar", "desligar", "reiniciar", "bloquear",
+}
+
+_RE_SEPARADOR_MENSAGEM = re.compile(
+    r" (?:dizendo|falando)(?: que)? | que | com (?:a )?mensagem |: "
+)
+
+
+def _localizar_envio(comando: str):
+    """
+    Encontra o pedido de envio de mensagem no comando.
+    Retorna (match, no_inicio) ou None. no_inicio indica que o pedido é o
+    comando principal, e não um trecho no meio de outra frase.
+    """
+    cmd = comando.lower()
+    for m in _RE_ENVIO.finditer(cmd):
+        no_inicio = _RE_INICIO_ENVIO.fullmatch(cmd[:m.start()]) is not None
+        if (m["inf1"] or m["inf2"]) and not no_inicio:
+            continue  # "como é difícil falar para..." não é um pedido
+        if not m["explicito"] and not m["sem_contato"]:
+            destino = [p for p in re.findall(r"\w+", cmd[m.end():]) if p not in ("o", "a")][:1]
+            if not destino or destino[0].isdigit() or destino[0] in _DESTINOS_QUE_NAO_SAO_CONTATO:
+                continue
+        return m, no_inicio
+    return None
+
+
+def remover_texto_mensagem(comando: str) -> str:
+    """
+    Devolve só a parte do comando que pode acionar ações. O contato e o texto
+    da mensagem ficam de fora, porque são conteúdo ditado pelo usuário.
+    """
+    envio = _localizar_envio(comando)
+    return comando.lower()[:envio[0].end()] if envio else comando
+
+
+def _separar_contato_e_mensagem(texto: str):
+    """Separa "o joão no whatsapp dizendo oi" em ("João", "oi")"""
+    # Vale o primeiro separador: os seguintes já fazem parte da mensagem
+    partes = _RE_SEPARADOR_MENSAGEM.split(texto, maxsplit=1)
+    mensagem = partes[1].strip() if len(partes) > 1 else None
+
+    contato = partes[0].strip(" .,!?")
+    contato = re.sub(r"(?:^| )(?:(?:no|pelo|o) )?(?:whatsapp|zap)$", "", contato).strip()
+    # Remove artigos do início do contato ("a minha mãe" → "mãe")
+    for art in ["a minha ", "o meu ", "minha ", "meu ", "a ", "o "]:
+        if contato.startswith(art):
+            contato = contato[len(art):]
+            break
+    return contato.title(), mensagem
+
+
 def extrair_contato_e_mensagem(comando: str):
     """
     Extrai contato e mensagem de comandos como:
@@ -248,75 +332,52 @@ def extrair_contato_e_mensagem(comando: str):
     "mande uma mensagem para minha mãe dizendo oi"
     "fala pra Pedro que vou chegar tarde"
     """
-    cmd = comando.lower()
+    envio = _localizar_envio(comando)
+    if not envio:
+        return None, None
+    contato, mensagem = _separar_contato_e_mensagem(comando.lower()[envio[0].end():])
+    return (None if envio[0]["sem_contato"] else contato), mensagem
 
-    # Gatilhos para o nome do contato — cobrem "pro", "pra", "para o/a", "mande para"
-    _gatilhos_contato = [
-        # variações de mandar/enviar + preposição
-        "manda mensagem pro ", "manda mensagem para o ", "manda mensagem para a ",
-        "manda mensagem pra ", "manda mensagem para ",
-        "mande mensagem pro ", "mande mensagem para o ", "mande mensagem para a ",
-        "mande mensagem pra ", "mande mensagem para ",
-        "envia mensagem pro ", "envia mensagem para o ", "envia mensagem para a ",
-        "envia mensagem pra ", "envia mensagem para ",
-        "envie mensagem pro ", "envie mensagem para o ", "envie mensagem para a ",
-        "envie mensagem pra ", "envie mensagem para ",
-        # "manda/mande pro/para"
-        "manda pro ", "manda para o ", "manda para a ", "manda pra ", "manda para ",
-        "mande pro ", "mande para o ", "mande para a ", "mande pra ", "mande para ",
-        # "fala/fale pro/para"
-        "fala pro ", "fala para o ", "fala para a ", "fala pra ", "fala para ",
-        "fale pro ", "fale para o ", "fale para a ", "fale pra ", "fale para ",
-        # "diz/diga pro/para"
-        "diz pro ", "diz para o ", "diz para a ", "diz pra ", "diz para ",
-        "diga pro ", "diga para o ", "diga para a ", "diga pra ", "diga para ",
-        # "envia/envie para"
-        "envia para o ", "envia para a ", "envia pra ", "envia para ",
-        "envie para o ", "envie para a ", "envie pra ", "envie para ",
-        # "mensagem pro/para"
-        "mensagem pro ", "mensagem para o ", "mensagem para a ",
-        "mensagem pra ", "mensagem para ",
-    ]
 
-    contato = None
-    mensagem = None
+def responder_contato_whatsapp(fala: str, mensagem: str | None = None) -> dict:
+    """
+    Continua o envio com a resposta a "Para quem você quer mandar mensagem?".
+    Aceita "João", "pro João", "João dizendo oi" ou o pedido inteiro de novo.
+    mensagem é o texto que já tinha sido dito no pedido, se houver.
+    """
+    envio = _localizar_envio(fala)
+    if envio and envio[1]:
+        contato, nova = extrair_contato_e_mensagem(fala)
+    else:
+        nome = re.sub(r"^(?:é )?(?:(?:pro|pra|para|ao|à) )?", "", fala.lower().strip())
+        contato, nova = _separar_contato_e_mensagem(nome)
+    return _enviar_ou_perguntar(contato, nova or mensagem)
 
-    for gatilho in sorted(_gatilhos_contato, key=len, reverse=True):
-        if gatilho in cmd:
-            pos = cmd.find(gatilho)
-            resto = cmd[pos + len(gatilho):]
 
-            # Separa contato da mensagem pelos separadores mais comuns
-            _separadores = [
-                " dizendo que ", " dizendo ", " falando que ", " falando ",
-                " que ", " com a mensagem ", " com mensagem ", ": ",
-            ]
-            encontrou_sep = False
-            for sep in _separadores:
-                if sep in resto:
-                    partes = resto.split(sep, 1)
-                    contato_raw = partes[0].strip()
-                    mensagem = partes[1].strip()
-                    # Remove artigos do início do contato ("a minha mãe" → "minha mãe")
-                    for art in ["a minha ", "o meu ", "minha ", "meu ", "a ", "o "]:
-                        if contato_raw.startswith(art):
-                            contato_raw = contato_raw[len(art):]
-                            break
-                    contato = contato_raw.title()
-                    encontrou_sep = True
-                    break
+def _processar_envio_whatsapp(comando: str) -> dict:
+    return _enviar_ou_perguntar(*extrair_contato_e_mensagem(comando))
 
-            if not encontrou_sep:
-                # Não achou separador — tudo é o contato, sem mensagem ainda
-                contato_raw = resto.strip()
-                for art in ["a minha ", "o meu ", "minha ", "meu ", "a ", "o "]:
-                    if contato_raw.startswith(art):
-                        contato_raw = contato_raw[len(art):]
-                        break
-                contato = contato_raw.title()
-            break
 
-    return contato, mensagem
+def _enviar_ou_perguntar(contato: str | None, mensagem: str | None) -> dict:
+    if contato and mensagem:
+        # Tudo numa frase — envia direto
+        r = controlar_whatsapp("enviar", contato=contato, mensagem=mensagem)
+        return {"acao": "falar", "parametro": "", "resposta": r["mensagem"]}
+    if contato:
+        # Tem contato mas não tem mensagem — abre conversa E fica aguardando
+        controlar_whatsapp("conversa", contato=contato)
+        return {
+            "acao": "aguardar",
+            "tipo": "whatsapp_mensagem",
+            "contato": contato,
+            "resposta": f"Conversa com {contato} aberta. Qual mensagem você quer enviar?",
+        }
+    return {
+        "acao": "aguardar",
+        "tipo": "whatsapp_contato",
+        "mensagem": mensagem,
+        "resposta": "Para quem você quer mandar mensagem?",
+    }
 
 
 def extrair_palavras_chave(comando):
@@ -467,7 +528,15 @@ def processar_comando(comando):
     Processa o comando antes de enviar à IA.
     Retorna um dict de resultado ou None (para a IA processar).
     """
-    comando_lower = comando.lower()
+    # ── 0. WHATSAPP — antes de tudo, para o texto da mensagem não ser
+    #       confundido com outro comando ("... dizendo que vou dormir")
+    envio = _localizar_envio(comando)
+    if envio and envio[1]:
+        return _processar_envio_whatsapp(comando)
+
+    # Se o pedido de envio está no meio da frase, os gatilhos abaixo só
+    # enxergam o que vem antes do contato e da mensagem
+    comando_lower = remover_texto_mensagem(comando).lower()
 
     # ── 0. ENCERRAR — antes de "fechar app", que trataria "encerrar o jarvis"
     #    como um processo do Windows a ser finalizado
@@ -475,7 +544,9 @@ def processar_comando(comando):
         return {"acao": "encerrar", "parametro": "", "resposta": ""}
 
     # ── 1. MEMÓRIA — gatilhos amplos ─────────────────────────────────
-    resultado_memoria = extrair_informacao_aprendizado(comando)
+    resultado_memoria = None
+    if _detectar_gatilho_memoria(comando_lower)[0]:
+        resultado_memoria = extrair_informacao_aprendizado(comando)
     if resultado_memoria:
         categoria, conteudo = resultado_memoria
         aprender_informacao(categoria, conteudo)
@@ -645,7 +716,7 @@ def processar_comando(comando):
                           "pesquisa sobre", "googlar", "googlear"]
     if any(g in comando_lower for g in _gatilhos_pesquisa):
         # Extrai o termo de pesquisa removendo o gatilho
-        termo_pesquisa = comando_lower
+        termo_pesquisa = comando.lower()
         for g in _gatilhos_pesquisa:
             termo_pesquisa = termo_pesquisa.replace(g, "").strip()
         termo_pesquisa = termo_pesquisa.strip(".,!? ")
@@ -930,39 +1001,13 @@ def processar_comando(comando):
         return {"acao": "falar", "parametro": "", "resposta": r["mensagem"]}
 
     # ── WHATSAPP ─────────────────────────────────────────────────────
-    _GATILHOS_WA_MSG = [
-        "manda mensagem", "mande mensagem", "envia mensagem", "envie mensagem",
-        "manda pro ", "manda para ", "manda pra ",
-        "mande pro ", "mande para ", "mande pra ",
-        "fala pro ", "fala para ", "fala pra ",
-        "fale pro ", "fale para ", "fale pra ",
-        "diz pro ", "diz para ", "diz pra ",
-        "diga pro ", "diga para ", "diga pra ",
-        "mensagem pro ", "mensagem para ", "mensagem pra ",
-    ]
     _GATILHOS_WA_ABRIR = [
         "abrir whatsapp", "abre whatsapp", "abrir o whatsapp",
         "abre o whatsapp", "iniciar whatsapp", "abra o whatsapp",
     ]
 
-    if any(g in comando_lower for g in _GATILHOS_WA_MSG):
-        contato, mensagem = extrair_contato_e_mensagem(comando)
-        if contato and mensagem:
-            # Tudo numa frase — envia direto
-            r = controlar_whatsapp("enviar", contato=contato, mensagem=mensagem)
-            return {"acao": "falar", "parametro": "", "resposta": r["mensagem"]}
-        elif contato:
-            # Tem contato mas não tem mensagem — abre conversa E fica aguardando
-            controlar_whatsapp("conversa", contato=contato)
-            return {
-                "acao": "aguardar",
-                "tipo": "whatsapp_mensagem",
-                "contato": contato,
-                "resposta": f"Conversa com {contato} aberta. Qual mensagem você quer enviar?",
-            }
-        else:
-            return {"acao": "falar", "parametro": "",
-                    "resposta": "Para quem você quer mandar mensagem?"}
+    if envio:
+        return _processar_envio_whatsapp(comando)
 
     if any(g in comando_lower for g in _GATILHOS_WA_ABRIR):
         r = controlar_whatsapp("abrir")
