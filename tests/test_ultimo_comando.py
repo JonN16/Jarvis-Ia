@@ -106,6 +106,12 @@ class TesteRefazer(unittest.TestCase):
         self.pensar.assert_not_called()
         self.gemini.adicionar_ao_historico.assert_not_called()
 
+    def test_refaz_musica_que_nao_tocou(self):
+        buscar = self.mocks["services.spotify_service"].buscar_musica
+        buscar.side_effect = [{"mensagem": "Não consegui falar com o Spotify"}, {"mensagem": "Tocando Legião Urbana"}]
+        self.assertEqual(self._dizer("tocar legião urbana", "não tocou")[-1], "Tocando Legião Urbana")
+        self.assertEqual([c.args for c in buscar.call_args_list], [("legião urbana",)] * 2)
+
     def test_reclamar_varias_vezes_continua_no_comando_original(self):
         self._dizer("abrir discord", RECLAMACAO, "tenta de novo")
         self.assertEqual([c.args for c in self.abrir_app.call_args_list], [("discord",)] * 3)
