@@ -15,7 +15,7 @@ def _abrir_site(url):
 def executar(resultado):
     """
     Executa a ação e fala o resultado. Abrir vem antes da fala, para o Jarvis
-    nunca dizer que abriu algo que não abriu.
+    nunca dizer que abriu algo que não abriu. Se falhar, troca a resposta do resultado.
     """
     acao = resultado.get("acao")
     parametro = resultado.get("parametro", "")
@@ -34,7 +34,7 @@ def executar(resultado):
     if falha:
         # A IA também precisa saber que não deu certo
         corrigir_ultima_resposta(resposta, falha)
-        resposta = falha
+        resposta = resultado["resposta"] = falha
     if resposta:
         falar(resposta)
 

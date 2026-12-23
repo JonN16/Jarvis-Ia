@@ -38,7 +38,6 @@ class BaseJarvis(unittest.TestCase):
 
         self.whatsapp = MagicMock(return_value={"mensagem": "ok"})
         self.brain.controlar_whatsapp = self.whatsapp
-        self.main.controlar_whatsapp = self.whatsapp
 
         self.sistema = self.brain.controlar_sistema
         self.sistema.return_value = {"mensagem": "ok"}

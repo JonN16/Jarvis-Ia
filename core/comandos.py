@@ -30,6 +30,8 @@ COMANDOS = [
      ["lembre que meu aniversário é em maio", "o que você sabe sobre mim"]),
     ("criar e buscar notas no Obsidian",
      ["obsidian criar nota compras", "obsidian buscar receitas"]),
+    ("lembrar do último comando e fazer de novo",
+     ["você não fez o último comando que eu pedi", "tenta de novo", "qual foi o último comando"]),
     ("encerrar o Jarvis", ["encerrar"]),
 ]
 

@@ -6,6 +6,7 @@ import re
 import webbrowser
 import pyautogui
 from core.comandos import avisar_nao_encontrado, extrair_app
+from core.ultimo_comando import interpretar
 from services.app_finder import abrir_app
 from services.spotify_service import controlar_spotify, buscar_musica
 from services.obsidian_service import (
@@ -365,11 +366,16 @@ def _processar_envio_whatsapp(comando: str) -> dict:
     return _enviar_ou_perguntar(*extrair_contato_e_mensagem(comando))
 
 
+def enviar_whatsapp(contato: str, mensagem: str) -> dict:
+    r = controlar_whatsapp("enviar", contato=contato, mensagem=mensagem)
+    # "envio" permite refazer um pedido que foi montado em mais de uma fala
+    return {"acao": "falar", "parametro": "", "resposta": r["mensagem"], "envio": (contato, mensagem)}
+
+
 def _enviar_ou_perguntar(contato: str | None, mensagem: str | None) -> dict:
     if contato and mensagem:
         # Tudo numa frase — envia direto
-        r = controlar_whatsapp("enviar", contato=contato, mensagem=mensagem)
-        return {"acao": "falar", "parametro": "", "resposta": r["mensagem"]}
+        return enviar_whatsapp(contato, mensagem)
     if contato:
         # Tem contato mas não tem mensagem — abre conversa E fica aguardando
         controlar_whatsapp("conversa", contato=contato)
@@ -555,6 +561,12 @@ def processar_comando(comando):
     #    como um processo do Windows a ser finalizado
     if eh_comando_encerrar(comando):
         return {"acao": "encerrar", "parametro": "", "resposta": ""}
+
+    # ── 0. ÚLTIMO COMANDO — "você não fez o último comando que eu pedi".
+    #    Quem guarda o comando e refaz é main.py
+    intencao = interpretar(comando)
+    if intencao:
+        return {"acao": intencao, "parametro": "", "resposta": ""}
 
     # ── 1. MEMÓRIA — gatilhos amplos ─────────────────────────────────
     resultado_memoria = None
