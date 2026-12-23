@@ -33,12 +33,15 @@ Não mande a chave para ninguém, nem coloque no código. Ela também funciona n
 
 ## 3. Abrir
 
-Na pasta do projeto:
+Na pasta do projeto, rode uma vez:
 
 ```powershell
-venv\Scripts\activate
-python main.py
+venv\Scripts\python.exe criar_atalhos.py
 ```
+
+Agora procure **Jarvis** no menu Iniciar. Da próxima vez que você entrar no Windows, ele abre sozinho, escondido em um ícone perto do relógio. O PowerShell não é mais necessário.
+
+Para fechar de verdade, diga "encerrar" ou clique no ícone com o botão direito e escolha **Encerrar**. Feche o Jarvis antes de atualizar os arquivos dele.
 
 Na primeira vez, ele baixa o modelo do "hey jarvis" (cerca de 9 MB) e a voz (cerca de 63 MB). Até a voz chegar, ele fala com a do Windows.
 
@@ -53,12 +56,14 @@ Diga "**hey jarvis**", com pronúncia em inglês, ou aperte **F9**. Espere ele r
 
 | Problema | O que fazer |
 |----------|-------------|
-| "Falta configurar a chave do Gemini" | Refaça o passo 2 e abra o PowerShell de novo |
+| "Falta configurar a chave do Gemini" | Refaça o passo 2, saia do Windows e entre de novo |
 | "Atingi o limite de uso" | Espere um minuto. Se continuar, o limite do dia acabou |
 | "Não consegui conectar ao Gemini" | Verifique a internet |
 | "Não entendi o que você disse" | Fale mais devagar e confira o microfone nas configurações do Windows |
 | "hey jarvis" não ativa | Use F9, ou diminua `WAKE_WORD_SENSIBILIDADE` em `config.py` (por exemplo, 0.3) |
 | "hey jarvis" ativa sozinho | Aumente `WAKE_WORD_SENSIBILIDADE` (por exemplo, 0.7) |
+| Não acho o ícone | Clique na setinha **^** ao lado do relógio e arraste o ícone para fora |
+| Outro erro | Clique no ícone com o botão direito e escolha **Ver o log**. A vez anterior fica em `logs\jarvis-anterior.log` |
 | Sem som | Confira o volume do Windows |
 | `ModuleNotFoundError` ou `ImportError` | Ative o venv e rode `pip install -r requirements.txt` de novo |
 | Erro ao instalar | Rode `pip install --upgrade pip setuptools wheel` e tente de novo |

@@ -7,6 +7,7 @@
 - Spotify, WhatsApp e Obsidian
 - Volume, brilho, janelas e programas
 - Lembretes, alarmes, timers, previsão do tempo e notícias
+- Modos com uma frase ("modo estudo")
 - Aulas do JúpiterWeb
 - Testes automatizados
 

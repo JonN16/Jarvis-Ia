@@ -18,6 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from services import modos_service  # noqa: E402
 from tests.apoio import esquecer_modulos  # noqa: E402
 
 # Bibliotecas que os serviços importam; config.py escanearia os programas do PC
@@ -28,21 +29,23 @@ _BIBLIOTECAS = [
 ]
 # Funções usadas pelo cérebro, por módulo de services/
 _FUNCOES = {
-    "app_finder": ["abrir_app"],
+    "app_finder": ["abrir_app", "existe_app", "abrir_no_vscode", "abrir_pasta"],
     "spotify_service": ["controlar_spotify", "buscar_musica"],
     "obsidian_service": ["criar_nota", "buscar_notas", "aprender_informacao",
                          "buscar_aprendizado", "lembrar_preferencia", "salvar_preferencia"],
     "system_service": ["controlar_sistema"],
     "windows_service": ["controlar_janela", "encerrar_processo_janela"],
     "whatsapp_service": ["controlar_whatsapp"],
-    "lembretes_service": ["criar", "listar", "cancelar"],
+    "lembretes_service": ["criar", "listar", "cancelar", "cancelar_do_modo"],
     "tempo_service": ["prever", "cidade_salva"],
     "noticias_service": ["manchetes"],
 }
 
 
 @pytest.fixture(autouse=True)
-def modulos_novos():
+def modulos_novos(tmp_path, monkeypatch):
+    # Os testes não leem nem criam o modos.ini de quem os executa
+    monkeypatch.setattr(modos_service, "ARQUIVO", tmp_path / "modos.ini")
     esquecer_modulos()
     yield
     esquecer_modulos()

@@ -9,9 +9,11 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from core import ativacao
 from core.ativacao import Ativador, Estado
 
 
@@ -106,6 +108,15 @@ class TesteAtivacao(unittest.TestCase):
         self._ate(lambda: "Aperte F9 ou Iniciar" in self.status[-1])
         self.ativador.pedir_comando()
         self._ate(lambda: self.comandos == 1)
+
+    def test_a_voz_volta_quando_o_microfone_volta(self):
+        self.detector.erro = OSError("sem microfone")
+        with patch.object(ativacao, "ESPERA_MICROFONE", 0.05):
+            self._iniciar()
+            self._ate(lambda: "Aperte F9 ou Iniciar" in self.status[-1])
+            self.detector.erro = None
+            self.detector.ouviu_frase.set()
+            self._ate(lambda: self.comandos == 1)
 
     def test_parar_fecha_o_microfone_e_iniciar_volta(self):
         self._iniciar()

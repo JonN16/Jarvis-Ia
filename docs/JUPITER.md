@@ -8,7 +8,7 @@
    ```
 
 2. Uma janela do Edge (ou do Chrome) abre no JúpiterWeb. Entre com seu número USP e sua senha.
-3. A janela se minimiza, o Jarvis lê as telas e ela fecha sozinha. Leva até três minutos, e o PowerShell mostra cada etapa.
+3. A janela se minimiza, o Jarvis lê as telas e ela fecha sozinha. Leva até três minutos, e o log mostra cada etapa.
 
 Depois é só falar: "quais minhas aulas amanhã?", "saiu nota nova?", "quais minhas notas", "quantos créditos faltam para formar?". Para ler de novo, diga "atualizar o Júpiter" e entre na janela que abrir.
 

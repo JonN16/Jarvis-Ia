@@ -97,17 +97,11 @@ def _executar(alvo: str) -> bool:
         return False
 
 
-def abrir_app(nome: str) -> bool:
-    """
-    Abre um aplicativo pelo nome. Se ele já estiver aberto, abrir de novo
-    costuma trazer a janela para a frente.
-
-    Retorna True só se o Windows aceitou abrir; False se não achou ou falhou.
-    """
+def _alvos(nome: str):
+    """Onde o aplicativo pode estar, do lugar mais ao menos confiável: (origem, alvo)"""
     nome_norm = _normalizar(nome)
     if not nome_norm:
-        return False
-
+        return
     nomes = [nome_norm]
     if nome_norm in _OUTRO_NOME:
         nomes.append(_OUTRO_NOME[nome_norm])
@@ -122,9 +116,56 @@ def abrir_app(nome: str) -> bool:
     for origem, buscar in buscas:
         for tentativa in nomes:
             alvo = buscar(tentativa)
-            if alvo and _executar(alvo):
-                print(f"[AppFinder] ✅ Via {origem}: {nome} → {alvo}")
-                return True
+            if alvo:
+                yield origem, alvo
+
+
+def _achar_vscode() -> str | None:
+    """O programa em si: o atalho do Menu Iniciar não aceita uma pasta"""
+    candidatos = [os.path.join(os.environ.get(variavel, ""), *resto, "Microsoft VS Code", "Code.exe")
+                  for variavel, resto in (("LOCALAPPDATA", ["Programs"]), ("PROGRAMFILES", []))]
+    comando = shutil.which("code")
+    if comando:
+        # O comando "code" fica em bin, ao lado do programa
+        candidatos.append(os.path.join(os.path.dirname(os.path.dirname(comando)), "Code.exe"))
+    return next((c for c in candidatos if os.path.isfile(c)), None)
+
+
+def abrir_no_vscode(pasta: str) -> bool:
+    programa = _achar_vscode()
+    if not programa:
+        print("[AppFinder] ❌ Não encontrei o Code.exe")
+        return False
+    try:
+        subprocess.Popen([programa, pasta])
+        return True
+    except OSError as e:
+        print(f"[AppFinder] Não abriu o VS Code: {e}")
+        return False
+
+
+def abrir_pasta(pasta: str) -> bool:
+    return _executar(pasta)
+
+
+def existe_app(nome: str) -> bool:
+    """Se há um aplicativo com esse nome, sem abri-lo"""
+    return next(_alvos(nome), None) is not None
+
+
+def abrir_app(nome: str) -> bool:
+    """
+    Abre um aplicativo pelo nome. Se ele já estiver aberto, abrir de novo
+    costuma trazer a janela para a frente.
+
+    Retorna True só se o Windows aceitou abrir; False se não achou ou falhou.
+    """
+    if not _normalizar(nome):
+        return False
+    for origem, alvo in _alvos(nome):
+        if _executar(alvo):
+            print(f"[AppFinder] ✅ Via {origem}: {nome} → {alvo}")
+            return True
 
     print(f"[AppFinder] ❌ Não encontrei '{nome}'")
     return False

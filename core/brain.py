@@ -7,7 +7,11 @@ eles são tentados, que importa: a primeira etapa que reconhece a frase a atende
 
 import re
 
-from core.rapidos import agenda, aplicativos, janelas, jupiter, memoria, notas, sistema, spotify, web, whatsapp
+from core.rapidos import (
+    agenda, aplicativos, editar_modos, janelas, jupiter, memoria, modos, muse, notas, sistema, spotify, web,
+    whatsapp
+)
+from core.rapidos.respostas import PARA_A_IA
 from core.ultimo_comando import interpretar
 
 _COMANDO_ENCERRAR = re.compile(
@@ -41,14 +45,21 @@ def _pedidos_anteriores(comando, texto):
 # Cada etapa recebe a frase inteira e a parte dela que pode acionar ações, em
 # minúsculas. Devolve o resultado, ou None para passar à próxima
 _ETAPAS = [
-    # Antes de tudo, para o texto da mensagem não ser confundido com outro
+    # Antes do WhatsApp, que trataria "pede pro musa" como uma pessoa
+    muse.pedir_ao_muse,
+    muse.abrir_conversa,
+    # Antes de tudo que age, para o texto da mensagem não ser confundido com outro
     # comando ("... dizendo que vou dormir")
     whatsapp.enviar_mensagem,
     # Antes de fechar_app, que trataria "encerrar o jarvis" como um programa
     _encerrar,
     _pedidos_anteriores,
+    # Antes dos lembretes ("coloca um timer de 30 minutos no modo estudo")
+    editar_modos.mudar_modo,
     # Antes da memória ("me lembra que...") e do que poderia agir pelo texto do lembrete
     agenda.lembrar,
+    # Antes de fechar_app e do que abre aplicativos ("sair do modo jogo")
+    modos.usar_modo,
     agenda.informar,
     memoria.guardar_informacao,
     jupiter.consultar_jupiter,
@@ -82,6 +93,8 @@ def processar_comando(comando):
     texto = whatsapp.remover_texto_mensagem(comando).lower()
     for etapa in _ETAPAS:
         resultado = etapa(comando, texto)
+        if resultado is PARA_A_IA:
+            return None
         if resultado:
             return resultado
     return None

@@ -6,8 +6,22 @@ from core.rapidos.respostas import dizer
 from services.whatsapp_service import controlar_whatsapp
 
 
+# O Muse, agente da Meta, recebe os pedidos numa conversa do WhatsApp
+MUSE = "Muse"
+# Como o reconhecimento de voz pode escrever "Muse" sem formar outra palavra. As
+# trocas por palavras comuns ("almoço") ficam em muse.py, que pergunta antes
+GRAFIAS_MUSE = r"muse|musi|mius[ei]?|miuz[ei]?|mews"
+_NOME_MUSE = (r"(?:pro|ao|para o|pra o|com o|o|para a|pra a|pra|para|à|a|com)\s+"
+              rf"(?:meu\s+)?(?:meta\s+)?(?:{GRAFIAS_MUSE})\b")
+
 _RE_ENVIO = re.compile(
     r"\b(?:"
+    # "pede pro Muse me lembrar da prova", "pergunta ao Muse se vai chover"
+    r"(?P<muse>(?:(?P<pergunta>pergunta|pergunte|(?P<inf3>perguntar))"
+    r"|pede|peça|avisa|avise|conta|conte|fala|fale|diz|diga|(?P<inf4>pedir|avisar|contar|falar|dizer|mandar|enviar)"
+    r"|(?:(?:manda|mande|mandar|envia|envie|enviar)(?:\s+(?:(?:um|uma|a)\s+)?(?:mensagem|whatsapp|zap|pedido))?|mensagem)"
+    r"(?:\s+(?:no|pelo)\s+(?:whatsapp|zap))?)"
+    rf"\s+{_NOME_MUSE})|"
     # "manda (uma) mensagem pro João", "envia um zap para a Ana", "mensagem pra mãe"
     r"(?P<explicito>"
     r"(?:(?:manda|mande|mandar|envia|envie|enviar)\s+(?:(?:um|uma|a)\s+)?(?:mensagem|whatsapp|zap)|mensagem)"
@@ -32,7 +46,7 @@ _RE_INICIO_ENVIO = re.compile(
 
 
 # "fala pra mim que horas são", "fala pro Spotify pausar": o destino não é um contato
-_DESTINOS_QUE_NAO_SAO_CONTATO = {
+DESTINOS_QUE_NAO_SAO_CONTATO = {
     "mim", "que", "quem", "onde", "quando",
     "spotify", "chrome", "navegador", "discord", "obsidian", "google", "vscode",
     "computador", "pc", "sistema", "windows",
@@ -45,6 +59,14 @@ _RE_SEPARADOR_MENSAGEM = re.compile(
 )
 
 
+# O que liga "pede pro Muse" ao pedido e não faz parte dele
+_RE_ANTES_DO_PEDIDO = re.compile(
+    r"(?:(?:no|pelo) (?:whatsapp|zap)\b|por favor\b|[\s,.:])*")
+_RE_LIGACAO_DO_PEDIDO = re.compile(
+    r"(?:(?:para|pra) mim|para|pra|perguntando|(?:(?:dizendo|falando|pedindo|avisando) )?(?:que|para|pra)"
+    r"|dizendo|falando|pedindo|avisando|com (?:a )?mensagem)\b[\s:,]*")
+
+
 def _localizar_envio(comando: str):
     """
     Encontra o pedido de envio de mensagem no comando.
@@ -54,11 +76,11 @@ def _localizar_envio(comando: str):
     cmd = comando.lower()
     for m in _RE_ENVIO.finditer(cmd):
         no_inicio = _RE_INICIO_ENVIO.fullmatch(cmd[:m.start()]) is not None
-        if (m["inf1"] or m["inf2"]) and not no_inicio:
+        if any(m[inf] for inf in ("inf1", "inf2", "inf3", "inf4")) and not no_inicio:
             continue  # "como é difícil falar para..." não é um pedido
-        if not m["explicito"] and not m["sem_contato"]:
+        if not m["muse"] and not m["explicito"] and not m["sem_contato"]:
             destino = [p for p in re.findall(r"\w+", cmd[m.end():]) if p not in ("o", "a")][:1]
-            if not destino or destino[0].isdigit() or destino[0] in _DESTINOS_QUE_NAO_SAO_CONTATO:
+            if not destino or destino[0].isdigit() or destino[0] in DESTINOS_QUE_NAO_SAO_CONTATO:
                 continue
         return m, no_inicio
     return None
@@ -89,16 +111,41 @@ def _separar_contato_e_mensagem(texto: str):
     return contato.title(), mensagem
 
 
+_RE_LEMBRAR_DE_MIM = re.compile(r"^(?:lembrar|lembre|lembra) de mim (?:(?:de|da|do) )?")
+_RE_LEMBRAR_SEM_ME = re.compile(r"^lembrar (?=(?:de|da|do|das|dos|que)\b)")
+
+
+def limpar_pedido_ao_muse(texto: str, pergunta: bool = False) -> str:
+    """"para lembrar da prova" → "me lembrar da prova": sem o "me", ele não saberia a quem lembrar"""
+    texto = texto[_RE_ANTES_DO_PEDIDO.match(texto).end():]
+    if pergunta:  # em "pergunta pro Muse que horas são", o "que" faz parte
+        return texto.strip()
+    ligacao = _RE_LIGACAO_DO_PEDIDO.match(texto)
+    texto = texto[ligacao.end():].strip() if ligacao else texto.strip()
+    texto = _RE_LEMBRAR_DE_MIM.sub("me lembrar de ", texto)
+    return _RE_LEMBRAR_SEM_ME.sub("me lembrar ", texto)
+
+
+def eh_pedido_claro_ao_muse(comando: str) -> bool:
+    """"Pede pro Muse..." no começo da frase, com o nome certo: dispensa a confirmação"""
+    envio = _localizar_envio(comando)
+    return bool(envio and envio[1] and envio[0]["muse"])
+
+
 def extrair_contato_e_mensagem(comando: str):
     """
     Extrai contato e mensagem de comandos como:
     "manda mensagem pro João dizendo que chego em 10 minutos"
     "mande uma mensagem para minha mãe dizendo oi"
     "fala pra Pedro que vou chegar tarde"
+    "pede pro Muse me lembrar da prova dia 15"
     """
     envio = _localizar_envio(comando)
     if not envio:
         return None, None
+    if envio[0]["muse"]:
+        pedido = comando.lower()[envio[0].end():]
+        return MUSE, limpar_pedido_ao_muse(pedido, bool(envio[0]["pergunta"])) or None
     contato, mensagem = _separar_contato_e_mensagem(comando.lower()[envio[0].end():])
     return (None if envio[0]["sem_contato"] else contato), mensagem
 
@@ -133,8 +180,13 @@ def enviar_whatsapp(contato: str, mensagem: str) -> dict:
             "mensagem": mensagem,
             "resposta": r["mensagem"],
         }
+    resposta = r["mensagem"]
+    if contato == MUSE and r.get("sucesso"):
+        # Repete o texto, para um erro do microfone não passar despercebido. O
+        # Jarvis não lê a resposta; sem o aviso, a pessoa esperaria ouvi-la
+        resposta = f"Mandei pro Muse: {mensagem}. A resposta dele chega no WhatsApp."
     # "envio" permite refazer um pedido que foi montado em mais de uma fala
-    return {"acao": "falar", "parametro": "", "resposta": r["mensagem"], "envio": (contato, mensagem)}
+    return {"acao": "falar", "parametro": "", "resposta": resposta, "envio": (contato, mensagem)}
 
 
 def confirmar_conversa_whatsapp(contato: str, conversa: str, mensagem: str) -> dict:
@@ -153,7 +205,8 @@ def _enviar_ou_perguntar(contato: str | None, mensagem: str | None) -> dict:
             "acao": "aguardar",
             "tipo": "whatsapp_mensagem",
             "contato": contato,
-            "resposta": f"Qual mensagem você quer enviar para {contato}?",
+            "resposta": ("O que você quer pedir ao Muse?" if contato == MUSE
+                         else f"Qual mensagem você quer enviar para {contato}?"),
         }
     return {
         "acao": "aguardar",

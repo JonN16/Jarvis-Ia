@@ -207,6 +207,18 @@ def _abrir() -> dict:
     return {"sucesso": False, "mensagem": "Não consegui abrir o WhatsApp. Verifique a instalação."}
 
 
+def _abrir_so_a_conversa(contato: str) -> dict:
+    """Deixa a conversa na tela, sem escrever nada"""
+    try:
+        with JanelaWhatsApp(manter_aberta=True) as janela:
+            titulo = _abrir_conversa(janela, contato)
+    except _Parar:
+        return {"sucesso": False, "mensagem": f"Não consegui abrir a conversa com {contato} no WhatsApp."}
+    if _e_a_conversa_do(contato, titulo):
+        return {"sucesso": True, "mensagem": f"Abri a conversa com {contato}."}
+    return {"sucesso": True, "mensagem": f"Abri a conversa mais parecida, que se chama {titulo}."}
+
+
 def controlar_whatsapp(acao: str, contato: str = None, mensagem: str = None, conversa: str = None) -> dict:
     """
     Além de "sucesso" e "mensagem", o resultado traz "confirmar" quando a
@@ -219,6 +231,8 @@ def controlar_whatsapp(acao: str, contato: str = None, mensagem: str = None, con
             if not mensagem:
                 return {"sucesso": False, "mensagem": "Qual mensagem você quer enviar?"}
             return _enviar(contato, mensagem)
+        if acao == "abrir_conversa":
+            return _abrir_so_a_conversa(contato)
         if acao == "lembrar_conversa":
             lembrar_conversa(contato, conversa)
             return {"sucesso": True, "mensagem": ""}

@@ -22,42 +22,44 @@ def extrair_site(comando):
     return None
 
 
+SITES_CONHECIDOS = {
+    "google": "https://www.google.com",
+    "youtube": "https://www.youtube.com",
+    "gmail": "https://mail.google.com",
+    "github": "https://github.com",
+    "gitlab": "https://gitlab.com",
+    "stackoverflow": "https://stackoverflow.com",
+    "reddit": "https://www.reddit.com",
+    "twitter": "https://twitter.com",
+    "facebook": "https://www.facebook.com",
+    "instagram": "https://www.instagram.com",
+    "linkedin": "https://www.linkedin.com",
+    "netflix": "https://www.netflix.com",
+    "amazon": "https://www.amazon.com.br",
+    "mercadolivre": "https://www.mercadolivre.com.br",
+    "g1": "https://g1.globo.com",
+    "uol": "https://www.uol.com.br",
+    "chatgpt": "https://chat.openai.com",
+    "chat gpt": "https://chat.openai.com",
+    "gpt": "https://chat.openai.com",
+    "claude": "https://claude.ai",
+    "bing": "https://www.bing.com",
+    "yahoo": "https://br.yahoo.com",
+    "twitch": "https://www.twitch.tv",
+    "discord": "https://discord.com",
+    "telegram": "https://web.telegram.org",
+    "whatsapp": "https://web.whatsapp.com",
+    "spotify": "https://open.spotify.com",
+    "deezer": "https://www.deezer.com",
+    "soundcloud": "https://soundcloud.com",
+}
+
+
 def montar_url(site):
-    sites_conhecidos = {
-        "google": "https://www.google.com",
-        "youtube": "https://www.youtube.com",
-        "gmail": "https://mail.google.com",
-        "github": "https://github.com",
-        "gitlab": "https://gitlab.com",
-        "stackoverflow": "https://stackoverflow.com",
-        "reddit": "https://www.reddit.com",
-        "twitter": "https://twitter.com",
-        "facebook": "https://www.facebook.com",
-        "instagram": "https://www.instagram.com",
-        "linkedin": "https://www.linkedin.com",
-        "netflix": "https://www.netflix.com",
-        "amazon": "https://www.amazon.com.br",
-        "mercadolivre": "https://www.mercadolivre.com.br",
-        "g1": "https://g1.globo.com",
-        "uol": "https://www.uol.com.br",
-        "chatgpt": "https://chat.openai.com",
-        "chat gpt": "https://chat.openai.com",
-        "gpt": "https://chat.openai.com",
-        "claude": "https://claude.ai",
-        "bing": "https://www.bing.com",
-        "yahoo": "https://br.yahoo.com",
-        "twitch": "https://www.twitch.tv",
-        "discord": "https://discord.com",
-        "telegram": "https://web.telegram.org",
-        "whatsapp": "https://web.whatsapp.com",
-        "spotify": "https://open.spotify.com",
-        "deezer": "https://www.deezer.com",
-        "soundcloud": "https://soundcloud.com",
-    }
     site_lower = site.lower().strip()
     if site_lower.startswith(("http://", "https://", "www.")):
         return site_lower if site_lower.startswith("http") else "https://" + site_lower
-    for nome, url in sites_conhecidos.items():
+    for nome, url in SITES_CONHECIDOS.items():
         if nome in site_lower:
             return url
     site_limpo = re.sub(r'[^a-z0-9]', '', site_lower)

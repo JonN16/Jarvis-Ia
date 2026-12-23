@@ -195,6 +195,18 @@ class TesteEnvio(unittest.TestCase):
                 self.assertNotIn("confirmar", r)
                 self.assertEqual((janela.enviadas, janela.rascunho), ([], rascunho))
 
+    def test_abre_a_conversa_sem_escrever(self):
+        casos = [(WhatsAppSimulado(["Muse"], aberta="Chefe"), True, "Abri a conversa com Muse"),
+                 (WhatsAppSimulado(["Muse da Meta"], nome_no_campo=True), True, "se chama Muse da Meta"),
+                 (WhatsAppSimulado(["Ana"], aberta="Chefe"), False, "Não consegui abrir")]
+        for janela, sucesso, trecho in casos:
+            with self.subTest(trecho=trecho):
+                self.servico.JanelaWhatsApp = lambda **_: janela
+                r = self.servico.controlar_whatsapp("abrir_conversa", contato="Muse")
+                self.assertEqual(r["sucesso"], sucesso)
+                self.assertIn(trecho, r["mensagem"])
+                self.assertEqual((janela.enviadas, janela.rascunho), ([], ""))
+
     def test_nao_diz_que_enviou_sem_confirmar(self):
         r = self.enviar(WhatsAppSimulado(["Lepo Lepo"], enter_falha=True))
         self.assertFalse(r["sucesso"])

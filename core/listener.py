@@ -119,6 +119,22 @@ def ouvir(max_tentativas=3):
     return ""
 
 
+def transcrever(audio: bytes) -> str:
+    """
+    Texto de uma fala já gravada (int16, 16 kHz, mono), ou vazio. Não reclama se
+    não entender: pode ter sido só um barulho
+    """
+    try:
+        texto = recognizer.recognize_google(sr.AudioData(audio, 16000, 2), language=LANGUAGE)
+    except sr.UnknownValueError:
+        return ""
+    except Exception as e:
+        print(f"[Listener] Erro no reconhecimento: {e}")
+        return ""
+    print(f"Você: {texto}")
+    return texto.lower()
+
+
 def reset_microphone():
     """Reseta o microfone global (útil em caso de problemas)"""
     global microphone

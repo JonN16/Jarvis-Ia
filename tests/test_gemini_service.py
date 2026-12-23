@@ -118,12 +118,33 @@ class TesteGemini(unittest.TestCase):
         self.assertIn("mandar mensagem no WhatsApp", instrucao)
         self.assertIn("Spotify", instrucao)
 
+    def test_pode_escrever_um_pedido_ao_muse(self):
+        self._responder(json.dumps({"acao": "muse", "parametro": "me lembrar da prova", "resposta": ""}))
+        self.assertEqual(self.gemini.pensar("faz isso para mim")["parametro"], "me lembrar da prova")
+        self.assertIn("muse", self._enviado()["generationConfig"]["responseJsonSchema"]["properties"]["acao"]["enum"])
+
     def test_corrige_so_a_resposta_que_falhou(self):
         self.gemini.pensar("abrir steam")
         self.gemini.corrigir_ultima_resposta("outra resposta", "x")
         self.assertEqual(self.gemini.obter_historico()[-1]["content"], RESPOSTA["resposta"])
         self.gemini.corrigir_ultima_resposta(RESPOSTA["resposta"], "Não achei a Steam.")
         self.assertEqual(self.gemini.obter_historico()[-1]["content"], "Não achei a Steam.")
+
+    def test_continuacao_ignorada_nao_entra_no_historico(self):
+        for acao in ("ignorar", "comando"):
+            self._responder(json.dumps({"acao": acao, "parametro": "", "resposta": ""}))
+            self.assertEqual(self.gemini.pensar("vou dormir", continuacao=True)["acao"], acao)
+        formato = self._enviado()["generationConfig"]["responseJsonSchema"]
+        self.assertIn("ignorar", formato["properties"]["acao"]["enum"])
+        self.assertEqual(self.gemini.obter_historico(), [])
+        self.gemini.pensar("abrir steam")
+        formato = self._enviado()["generationConfig"]["responseJsonSchema"]
+        self.assertNotIn("ignorar", formato["properties"]["acao"]["enum"])
+
+    def test_continuacao_nao_reclama_de_erro(self):
+        self.status = 429
+        self.corpo = {"error": {"code": 429, "message": "quota exceeded", "status": "X"}}
+        self.assertEqual(self.gemini.pensar("oi", continuacao=True)["acao"], "ignorar")
 
     def test_erros_sao_explicados_em_voz_alta(self):
         for status, mensagem, trecho in [

@@ -220,6 +220,30 @@ class TesteApi(unittest.TestCase):
         self.sp.start_playback.assert_not_called()
         self.assertEqual(self._pedir("playlist", "dj alok")[1], "Tocando a playlist DJ Alok")
 
+    def test_playlist_do_modo_so_entre_as_minhas(self):
+        self.sp.current_user_playlists.return_value = {"items": [{"name": "Treino", "uri": "u"}], "next": None}
+        self._achados(playlists=[{"name": "Mix Amor", "uri": "u2", "owner": {"display_name": "Ana"}}])
+        for acao in ("my_playlist", "find_my_playlist"):
+            sucesso, mensagem = self._pedir(acao, "mix amor")
+            self.assertFalse(sucesso)
+            self.assertIn("Não encontrei a playlist mix amor entre as suas", mensagem)
+        self.assertEqual(self._pedir("find_my_playlist", "treino"), (True, "a playlist Treino"))
+        self.sp.start_playback.assert_not_called()
+
+    def test_playlist_pelo_link(self):
+        for link in ("https://open.spotify.com/playlist/37i9abc?si=x", "https://open.spotify.com/intl-pt/playlist/37i9abc",
+                     "spotify:playlist:37i9abc"):
+            self.assertTrue(self._pedir("my_playlist", link)[0])
+            self.assertEqual(self.sp.start_playback.call_args.kwargs["context_uri"], "spotify:playlist:37i9abc")
+
+    def test_link_da_playlist_que_toca(self):
+        self.sp.current_playback.return_value = {"is_playing": True, "context": {"uri": "spotify:playlist:37i9abc"}}
+        self.assertEqual(self._pedir("current_playlist"), (True, "https://open.spotify.com/playlist/37i9abc"))
+        for estado in (None, {"is_playing": True, "context": None},
+                       {"is_playing": True, "context": {"uri": "spotify:album:1"}}):
+            self.sp.current_playback.return_value = estado
+            self.assertFalse(self._pedir("current_playlist")[0])
+
     def test_playlist_depois_da_primeira_pagina(self):
         self.sp.current_user_playlists.side_effect = [
             {"items": [], "next": "mais"}, {"items": [{"name": "Mix Amor", "uri": "u"}], "next": None}]
