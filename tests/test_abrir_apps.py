@@ -63,8 +63,13 @@ class TesteAppFinder(unittest.TestCase):
     def test_acha_no_menu_iniciar(self):
         self.assertEqual(self._abriu("claude"), r"shell:AppsFolder\Claude_abc!Claude")
 
+    def test_cloud_abre_o_claude_se_nao_houver_um_cloud(self):
+        self.assertEqual(self._abriu("cloud"), r"shell:AppsFolder\Claude_abc!Claude")
+        self.finder._menu_iniciar["Cloud"] = "cloud-de-verdade"
+        self.assertEqual(self._abriu("cloud"), "cloud-de-verdade")
+
     def test_nao_abre_app_parecido(self):
-        for nome in ["cloud", "microsoft word", "obsidian", "jogo", ""]:
+        for nome in ["claudia", "microsoft word", "obsidian", "jogo", ""]:
             with self.subTest(nome=nome):
                 self.assertIsNone(self._abriu(nome))
                 self.startfile.assert_not_called()

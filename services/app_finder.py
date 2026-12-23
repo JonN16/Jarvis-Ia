@@ -20,6 +20,8 @@ _OUTRO_NOME = {
     "bloco de notas": "notepad",
     "paint": "mspaint",
     "vscode": "visual studio code",
+    # O reconhecimento de voz em português escreve "Claude" assim
+    "cloud": "claude",
 }
 
 # Menu Iniciar em memória: {nome: AppID}. Carregado na primeira vez que faz falta
