@@ -55,6 +55,7 @@ def test_falatorio_sem_pausa_e_descartado():
     "que horas são", "abre o discord", "e agora toca legião urbana", "volume para 50", "timer de 5 minutos",
     "me lembra de beber água às 9", "manda mensagem para ana dizendo oi", "tenta de novo",
     "quais minhas aulas amanhã", "encerrar", "próxima música", "previsão do tempo", "cancelar o timer",
+    "modo estudo", "pede pro muse me lembrar da prova dia 15",
 ])
 def test_pedidos_claros(fala):
     assert parece_pedido(fala)

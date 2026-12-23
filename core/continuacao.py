@@ -106,6 +106,7 @@ _RE_PEDIDO = re.compile(
     r"|volume\b|brilho\b|timer\b|playlist \w|próxima música|música anterior|obsidian\b|spotify\b"
     r"|previsão do tempo|notícias\b|resumo do dia|vai chover\b|que horas são$|que dia é hoje$"
     r"|esquece tudo|(?:limpar|nova|recomeçar|zerar) (?:histórico|conversa)\b"
+    r"|(?:(?:ativa|ativar|inicia|iniciar) (?:o )?)?modo (?!de\b)\w+$|(?:pede|peça|pedir|pergunta|pergunte|fala|manda) (?:pro|para o|pra|ao) muse\b"
     r"|quais (?:são |foram )?(?:as |os )?(?:minhas|meus)\b)"
 )
 
